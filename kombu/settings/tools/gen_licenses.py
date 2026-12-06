@@ -52,14 +52,13 @@ for m in re.finditer(r'<span class="title">(.*?)</span>.*?<a href="(.*?)">.*?<pr
 # Language models and the runtime that runs them.
 add("llama.cpp", "MIT", "https://github.com/ggml-org/llama.cpp",
     (texts / "llama.cpp.txt").read_text(encoding="utf-8"))
-# Components built into the llama.cpp release binaries (llama-server, mtmd).
+# Libraries built into llama-server and mtmd (built by kombu/tools/build-llama.ps1).
 for name, lic, url, f in [
     ("cpp-httplib", "MIT", "https://github.com/yhirose/cpp-httplib", "cpp-httplib.txt"),
     ("JSON for Modern C++ (nlohmann/json)", "MIT", "https://github.com/nlohmann/json", "nlohmann-json.txt"),
-    ("BoringSSL", "Apache-2.0 and others", "https://boringssl.googlesource.com/boringssl", "boringssl.txt"),
     ("stb_image", "MIT OR Public domain", "https://github.com/nothings/stb", "stb.txt"),
     ("miniaudio", "Public domain OR MIT-0", "https://github.com/mackron/miniaudio", "miniaudio.txt"),
-    ("subprocess.h", "Unlicense", "https://github.com/sheredom/subprocess.h", "subprocess.txt"),
+    ("Vulkan-Headers (Khronos Group)", "Apache-2.0 OR MIT", "https://github.com/KhronosGroup/Vulkan-Headers", "vulkan-headers.txt"),
 ]:
     add(name, lic, url, (texts / f).read_text(encoding="utf-8"))
 add("zenz-v3.2-small (Keita Miwa)", "CC-BY-SA-4.0",
@@ -73,8 +72,6 @@ add("Sarashina2.2 0.5B (SB Intuitions)", "MIT", "https://huggingface.co/sbintuit
     "Used without modification. GGUF (Q4_K_M) by mradermacher:\n"
     "https://huggingface.co/mradermacher/sarashina2.2-0.5b-GGUF\n\n"
     + (texts / "sarashina2.2.txt").read_text(encoding="utf-8"))
-add("LLVM OpenMP runtime", "Apache-2.0 WITH LLVM-exception", "https://llvm.org",
-    (texts / "llvm-openmp.txt").read_text(encoding="utf-8"))
 
 # Rust crates linked into the settings window and the AI launcher
 # (build-time-only crates excluded).

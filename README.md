@@ -30,15 +30,19 @@ Building
 --------
 
 Set up the Mozc Windows build first ([docs/build_mozc_in_windows.md](docs/build_mozc_in_windows.md)),
-and install Rust. Then, from Git Bash at the top of the repository:
+and install Rust and the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home).
+Then, from Git Bash at the top of the repository:
 
 ```sh
-powershell -ExecutionPolicy Bypass -File kombu/tools/fetch-ai.ps1   # llama.cpp + models -> out/ai
-sh kombu/tools/stage-update.sh                                       # programs -> out/update
-sh kombu/tools/build-msi.sh                                          # installer -> out/Kombu64.msi
+powershell -ExecutionPolicy Bypass -File kombu/tools/fetch-models.ps1  # models -> out/ai/models
+powershell -ExecutionPolicy Bypass -File kombu/tools/build-llama.ps1   # llama-server -> out/ai/llama
+sh kombu/tools/stage-update.sh                                          # programs -> out/update
+sh kombu/tools/build-msi.sh                                             # installer -> out/Kombu64.msi
 ```
 
-`fetch-ai.ps1` downloads pinned versions and checks their SHA-256.
+`fetch-models.ps1` downloads pinned versions and checks their SHA-256.
+`build-llama.ps1` builds a pinned llama.cpp release with only what Kombu
+uses (no web page, no HTTPS).
 
 License
 -------

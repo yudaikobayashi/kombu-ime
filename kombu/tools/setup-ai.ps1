@@ -1,6 +1,6 @@
-# Copies out\ai (llama.cpp + models, from fetch-ai.ps1) and kombu_ai.exe into
-# the install folder. For development. Run elevated. Starting the launcher is
-# done separately as the user.
+# Copies out\ai (llama.cpp + models, from build-llama.ps1 and
+# fetch-models.ps1) and kombu_ai.exe into the install folder. For development.
+# Run elevated. Starting the launcher is done separately as the user.
 $ErrorActionPreference = 'Stop'
 $dir = 'C:\Program Files (x86)\Kombu'
 $out = (Resolve-Path (Join-Path $PSScriptRoot '..\..\out')).Path

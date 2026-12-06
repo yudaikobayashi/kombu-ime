@@ -1,7 +1,7 @@
 #!/bin/sh
-# Builds out/Kombu64.msi with the AI parts (run fetch-ai.ps1 and
-# stage-update.sh first: the installer takes kombu_ai.exe from out/update
-# and the runtime and models from out/ai).
+# Builds out/Kombu64.msi with the AI parts (run fetch-models.ps1,
+# build-llama.ps1 and stage-update.sh first: the installer takes kombu_ai.exe
+# from out/update and the runtime and models from out/ai).
 set -e
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 export MSYS_NO_PATHCONV=1
