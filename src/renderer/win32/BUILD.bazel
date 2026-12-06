@@ -78,6 +78,7 @@ mozc_win32_resource_from_template(
     resources = [
         "resource.h",
         "//data/images/win:candidate_window_logo",
+        "//data/images/win:product_icon.ico",
     ],
 )
 

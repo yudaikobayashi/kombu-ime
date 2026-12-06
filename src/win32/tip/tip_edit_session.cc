@@ -738,6 +738,19 @@ bool TipEditSession::OnRendererCallbackAsync(TipTextService* text_service,
       command.set_id(candidate_id);
       return OnSessionCommandAsync(text_service, context, command);
     }
+    case SessionCommand::REVERT: {
+      // The close button of the candidate window. Only close the candidates
+      // shown right after a commit; never drop text being composed.
+      TipPrivateContext* private_context =
+          text_service->GetPrivateContext(context);
+      if (private_context == nullptr ||
+          private_context->last_output().has_preedit()) {
+        return false;
+      }
+      private_context->mutable_last_output()->Clear();
+      CancelCompositionAsync(text_service, context);
+      return OnLayoutChangedAsync(text_service, context);
+    }
     default:
       return false;
   }

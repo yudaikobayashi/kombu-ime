@@ -54,6 +54,7 @@ mozc_py_binary(
 )
 
 exports_files([
+    "kombu_tool.exe",
     "installer_64bit.wxs",
     "installer_oss_64bit.wxs",
 ])
@@ -68,7 +69,7 @@ config_setting(
 
 _WXS_FILE = ":installer_oss_64bit.wxs" if BRANDING == "Mozc" else ":installer_64bit.wxs"
 
-_MSI_FILE = "Mozc64.msi" if BRANDING == "Mozc" else "GoogleJapaneseInput64.msi"
+_MSI_FILE = "Kombu64.msi" if BRANDING == "Mozc" else "GoogleJapaneseInput64.msi"
 
 selects.config_setting_group(
     name = "build_arm64_binaries",
@@ -81,7 +82,9 @@ selects.config_setting_group(
 genrule(
     name = "installer",
     srcs = [
-        "//gui/tool:mozc_tool_win",
+        # Kombu: the Rust tool (kombu-settings) replaces the Qt mozc_tool.
+        # Copy kombu-settings/target/release/kombu-settings.exe here.
+        ":kombu_tool.exe",
         "//renderer/win32:win32_renderer_main",
         "//server:mozc_server_win",
         "//win32/broker:mozc_broker_main",
@@ -93,7 +96,6 @@ genrule(
         "//base:mozc_version_txt",
         "//data/images/win:product_icon.ico",
         "//data/installer:credits_en.html",
-        "@qt_win//:bin/Qt6Core.dll",
         "@wix//:wix.exe",
     ] + select({
         ":build_arm64_binaries": [
@@ -107,7 +109,7 @@ genrule(
         "$(location :build_msi)",
         "--output=$@",
         "--version_file=$(location //base:mozc_version_txt)",
-        "--mozc_tool=$(location //gui/tool:mozc_tool_win)",
+        "--mozc_tool=$(location :kombu_tool.exe)",
         "--mozc_renderer=$(location //renderer/win32:win32_renderer_main)",
         "--mozc_server=$(location //server:mozc_server_win)",
         "--mozc_broker=$(location //win32/broker:mozc_broker_main)",
@@ -117,7 +119,6 @@ genrule(
         "--custom_action=$(location //win32/custom_action)",
         "--icon_path=$(location //data/images/win:product_icon.ico)",
         "--credit_file=$(location //data/installer:credits_en.html)",
-        "--qt_core_dll=$(location @qt_win//:bin/Qt6Core.dll)",
         "--wxs_path=$(location " + _WXS_FILE + ")",
         "--wix_path=$(location @wix//:wix.exe)",
         "--branding=" + BRANDING,

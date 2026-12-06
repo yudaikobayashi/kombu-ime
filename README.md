@@ -1,81 +1,51 @@
-[Mozc - a Japanese Input Method Editor designed for multi-platform](https://github.com/google/mozc)
-===================================
+Kombu IME
+=========
 
-Copyright 2010-2026 Google LLC
+Kombu IME is a Japanese input method for Windows that runs small language
+models on your own PC. It is built on [Mozc](https://github.com/google/mozc).
 
-Mozc is a Japanese Input Method Editor (IME) designed for multi-platform such as
-Android OS, Apple macOS, Chromium OS, GNU/Linux and Microsoft Windows.  This
-OpenSource project originates from
-[Google Japanese Input](http://www.google.com/intl/ja/ime/).
+- **Conversion** is re-ranked by [zenz](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf),
+  a model made for kana-kanji conversion, using what you typed before.
+- **Suggestions** continue the sentence with a small general model
+  ([Sarashina2.2 0.5B](https://huggingface.co/sbintuitions/sarashina2.2-0.5b)
+  by default, or any GGUF file you choose).
+- Everything runs locally through [llama.cpp](https://github.com/ggml-org/llama.cpp)
+  (GPU via Vulkan when available, otherwise CPU). Nothing is sent over the network.
+- A new settings window (Japanese / English) and installer updates that do not
+  close running apps.
 
-Mozc is not an officially supported Google product.
+Status: early development. Windows (64-bit) only; no release yet.
 
-Build Status
-------------
+Layout
+------
 
-| Linux | Windows | macOS | Android lib |
-|:-----:|:-------:|:-----:|:-----------:|
-| [![Linux](https://github.com/google/mozc/actions/workflows/linux.yaml/badge.svg)](https://github.com/google/mozc/actions/workflows/linux.yaml) | [![Windows](https://github.com/google/mozc/actions/workflows/windows.yaml/badge.svg)](https://github.com/google/mozc/actions/workflows/windows.yaml) | [![macOS](https://github.com/google/mozc/actions/workflows/macos.yaml/badge.svg)](https://github.com/google/mozc/actions/workflows/macos.yaml) | [![Android lib](https://github.com/google/mozc/actions/workflows/android.yaml/badge.svg)](https://github.com/google/mozc/actions/workflows/android.yaml) |
+| Path | What |
+|---|---|
+| `src/` | Mozc, with Kombu changes (the language-model rewriter is `src/rewriter/ai_rewriter.cc`) |
+| `kombu/settings/` | Settings window (Rust, egui) |
+| `kombu/ai/` | Starts and watches the llama.cpp servers (Rust) |
+| `kombu/tools/` | Build and development scripts |
 
+Building
+--------
 
-What's Mozc?
-------------
-For historical reasons, the project name *Mozc* has two different meanings:
+Set up the Mozc Windows build first ([docs/build_mozc_in_windows.md](docs/build_mozc_in_windows.md)),
+and install Rust. Then, from Git Bash at the top of the repository:
 
-1. Internal code name of Google Japanese Input that is still commonly used
-   inside Google.
-2. Project name to release a subset of Google Japanese Input in the form of
-   source code under OSS license without any warranty nor user support.
+```sh
+powershell -ExecutionPolicy Bypass -File kombu/tools/fetch-ai.ps1   # llama.cpp + models -> out/ai
+sh kombu/tools/stage-update.sh                                       # programs -> out/update
+sh kombu/tools/build-msi.sh                                          # installer -> out/Kombu64.msi
+```
 
-In this repository, *Mozc* means the second definition unless otherwise noted.
-
-Detailed differences between Google Japanese Input and Mozc are described in [About Branding](docs/about_branding.md).
-
-For policies on vocabulary and conversion results, see
-[Vocabulary Policy](VOCABULARY_POLICY.md).
-
-Build Instructions
-------------------
-
-* [How to build Mozc for Android](docs/build_mozc_for_android.md): for Android library (`libmozc.so`)
-* [How to build Mozc for Linux](docs/build_mozc_for_linux.md): for Linux desktop
-* [How to build Mozc for macOS](docs/build_mozc_in_osx.md): for macOS build
-* [How to build Mozc for Windows](docs/build_mozc_in_windows.md): for Windows
-
-Release Plan
-------------
-
-tl;dr. **There is no stable version.**
-
-As described in [About Branding](docs/about_branding.md) page, Google does
-not promise any official QA for OSS Mozc project.  Because of this,
-Mozc does not have a concept of *Stable Release*.  Instead we change version
-number every time when we introduce non-trivial change.  If you are
-interested in packaging Mozc source code, or developing your own products
-based on Mozc, feel free to pick up any version.  They should be equally
-stable (or equally unstable) in terms of no official QA process.
-
-[Release History](docs/release_history.md) page may have additional
-information and useful links about recent changes.
+`fetch-ai.ps1` downloads pinned versions and checks their SHA-256.
 
 License
 -------
 
-All Mozc code written by Google is released under
-[The BSD 3-Clause License](http://opensource.org/licenses/BSD-3-Clause).
-For third party code under [src/third_party](src/third_party) directory,
-see each sub directory to find the copyright notice.  Note also that
-outside [src/third_party](src/third_party) following directories contain
-third party code.
+Code written for Kombu IME is under the MIT License ([kombu/LICENSE](kombu/LICENSE)).
+Mozc keeps its BSD 3-Clause License ([LICENSE](LICENSE)).
+Other components, including the models and llama.cpp, are listed with their
+licenses in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
-### [src/data/dictionary_oss/](src/data/dictionary_oss)
-Mixed.
-See [src/data/dictionary_oss/README.txt](src/data/dictionary_oss/README.txt)
-
-### [src/data/test/dictionary/](src/data/test/dictionary)
-The same as [src/data/dictionary_oss/](src/data/dictionary_oss).
-See [src/data/dictionary_oss/README.txt](src/data/dictionary_oss/README.txt)
-
-### [src/data/test/stress_test/](src/data/test/stress_test)
-Public Domain.  See the comment in
-[src/data/test/stress_test/sentences.txt](src/data/test/stress_test/sentences.txt)
+Kombu IME is not affiliated with Google or the Mozc project.

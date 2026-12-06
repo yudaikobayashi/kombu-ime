@@ -106,7 +106,6 @@ def run_wix4(args) -> None:
   version = mozc_version.MozcVersion(version_file)
   credit_file = pathlib.Path(args.credit_file).resolve()
   document_dir = credit_file.parent
-  qt_dir = pathlib.Path(args.qt_core_dll).parent.parent.resolve()
   icon_path = pathlib.Path(args.icon_path).resolve()
   mozc_tip32 = pathlib.Path(args.mozc_tip32).resolve()
   mozc_tip64 = pathlib.Path(args.mozc_tip64).resolve()
@@ -159,8 +158,8 @@ def run_wix4(args) -> None:
       '-define', f'MozcToolPath={mozc_tool}',
       '-define', f'CustomActions64Path={custom_action}',
       '-define', f'DocumentsDir={document_dir}',
-      '-define', f'QtDir={qt_dir}',
-      '-define', 'QtVer=6',
+      # Kombu: the AI launcher and models (outside Bazel; set by --action_env).
+      '-define', f'KombuExtraDir={os.environ["KOMBU_EXTRA_DIR"]}',
       '-out', args.output,
       '-src', args.wxs_path,
   ]

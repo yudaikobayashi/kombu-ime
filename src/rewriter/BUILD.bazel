@@ -745,6 +745,29 @@ mozc_cc_test(
 )
 
 mozc_cc_library(
+    name = "ai_rewriter",
+    srcs = ["ai_rewriter.cc"],
+    hdrs = ["ai_rewriter.h"],
+    deps = [
+        ":rewriter_interface",
+        "//base:clock",
+        "//base:system_util",
+        "//base:util",
+        "//base/strings:japanese",
+        "//converter:attribute",
+        "//converter:segments",
+        "//request:conversion_request",
+        "@com_google_absl//absl/log",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/strings:string_view",
+        "@com_google_absl//absl/base:core_headers",
+        "@com_google_absl//absl/synchronization",
+        "@com_google_absl//absl/time",
+    ],
+    alwayslink = 1,
+)
+
+mozc_cc_library(
     name = "dice_rewriter",
     srcs = ["dice_rewriter.cc"],
     hdrs = ["dice_rewriter.h"],
@@ -1533,6 +1556,7 @@ mozc_cc_library(
     ],
     deps = [
         ":a11y_description_rewriter",
+        ":ai_rewriter",
         ":calculator_rewriter",
         ":collocation_rewriter",
         ":command_rewriter",

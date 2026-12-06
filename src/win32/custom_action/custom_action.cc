@@ -86,6 +86,49 @@ using mozc::win32::OmahaUtil;
 
 HMODULE g_module = nullptr;
 
+// Kombu: the product was renamed from Mozc. Copies the user's settings,
+// learning data and dictionaries from LocalLow\Mozc to the new profile folder
+// once, unless the new folder already has settings. Files tied to a running
+// session (*.ipc, *.lock) are skipped.
+void MigrateProfileFromMozc() {
+  const std::wstring dst =
+      mozc::win32::Utf8ToWide(mozc::SystemUtil::GetUserProfileDirectory());
+  const size_t slash = dst.find_last_of(L'\\');
+  if (slash == std::wstring::npos) {
+    return;
+  }
+  const std::wstring src = dst.substr(0, slash) + L"\\Mozc";
+  if (::GetFileAttributesW((src + L"\\config1.db").c_str()) ==
+          INVALID_FILE_ATTRIBUTES ||
+      ::GetFileAttributesW((dst + L"\\config1.db").c_str()) !=
+          INVALID_FILE_ATTRIBUTES) {
+    return;
+  }
+  ::CreateDirectoryW(dst.c_str(), nullptr);
+  WIN32_FIND_DATAW data = {};
+  HANDLE find = ::FindFirstFileW((src + L"\\*").c_str(), &data);
+  if (find == INVALID_HANDLE_VALUE) {
+    return;
+  }
+  do {
+    if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+      continue;
+    }
+    const std::wstring name = data.cFileName;
+    const auto ends_with = [&name](std::wstring_view suffix) {
+      return name.size() >= suffix.size() &&
+             name.compare(name.size() - suffix.size(), suffix.size(),
+                          suffix) == 0;
+    };
+    if (ends_with(L".ipc") || ends_with(L".lock")) {
+      continue;
+    }
+    ::CopyFileW((src + L"\\" + name).c_str(), (dst + L"\\" + name).c_str(),
+                TRUE);
+  } while (::FindNextFileW(find, &data));
+  ::FindClose(find);
+}
+
 std::wstring GetMozcComponentPath(const absl::string_view filename) {
   return mozc::win32::Utf8ToWide(
       absl::StrCat(mozc::SystemUtil::GetServerDirectory(), "\\", filename));
@@ -339,6 +382,8 @@ UINT __stdcall FixupConfigFilePermission(MSIHANDLE msi_handle) {
     // Do nothing if this is a service account.
     return ERROR_SUCCESS;
   }
+
+  MigrateProfileFromMozc();
 
   // Check the file permission of "config1.db" if exists to ensure that
   // "ALL APPLICATION PACKAGES" have read access to it.

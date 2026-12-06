@@ -216,7 +216,14 @@ void DictionaryDecoder::AggregateUnigram(const ConversionRequest& request,
 
   const bool is_mixed_conversion = request.request().mixed_conversion();
 
-  int min_key_len = 1;
+  // Kombu: suggestions start from the first kana unless turned off in the
+  // settings, in which case they wait for 3 kana as upstream desktop Mozc.
+  const int first_char_min_len =
+      (request.request_type() == ConversionRequest::SUGGESTION &&
+       !request.config().kombu_suggest_from_first_char())
+          ? 3
+          : 1;
+  int min_key_len = first_char_min_len;
   if (is_mixed_conversion) {
     // In mixed conversion mode, we want to show unigram candidates even for
     // short keys to emulate PREDICTION mode.
@@ -226,8 +233,9 @@ void DictionaryDecoder::AggregateUnigram(const ConversionRequest& request,
     }
   } else {
     // Use the standard dictionary-based prediction by default.
-    min_key_len =
-        (request.request_type() == ConversionRequest::PREDICTION) ? 1 : 3;
+    // Kombu: suggest from the first kana like smartphone keyboards (the
+    // original desktop setting waits for 3 kana).
+    min_key_len = first_char_min_len;
     *min_unigram_key_len = min_key_len;
     if (key_len >= min_key_len) {
       AggregateUnigramForDesktop(request, results);

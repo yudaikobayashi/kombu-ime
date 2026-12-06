@@ -75,3 +75,8 @@ MODULE.bazel.lock
 /src/android/resources/res
 /src/android/tests/AndroidManifest.xml
 /src/android/tests/libs/
+
+# Kombu IME
+/out/
+/kombu/*/target/
+/src/win32/installer/kombu_tool.exe

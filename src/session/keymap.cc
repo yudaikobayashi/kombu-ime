@@ -152,6 +152,10 @@ KeyMapManager::KeyMapManager(const config::Config& config) {
   ApplyPrimarySessionKeymap(config.session_keymap(),
                             config.custom_keymap_table());
   ApplyOverlaySessionKeymap(config.overlay_keymaps());
+  // Keys for the candidates shown right after a commit (zero query
+  // suggestion). Desktop keymaps have no rules for this state.
+  AddCommand("ZeroQuerySuggestion", "Tab", "PredictAndConvert");
+  AddCommand("ZeroQuerySuggestion", "ESC", "Cancel");
 }
 
 void KeyMapManager::Reset() {

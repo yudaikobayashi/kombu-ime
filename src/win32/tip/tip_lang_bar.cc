@@ -97,29 +97,17 @@ HRESULT TipLangBar::InitLangBar(TipLangBarCallback* text_service) {
 
   if (!input_mode_button_for_win8_) {
     // Add the "Input Mode" button.
+    // Kombu: only what is used. Other modes stay reachable by keys.
     constexpr TipLangBarMenuItem kInputMenu[] = {
         {kTipLangBarItemTypeDefault, TipLangBarCallback::kHiragana,
          IDS_HIRAGANA, IDI_HIRAGANA},
-        {kTipLangBarItemTypeDefault, TipLangBarCallback::kFullKatakana,
-         IDS_FULL_KATAKANA, IDI_FULL_KATAKANA},
-        {kTipLangBarItemTypeDefault, TipLangBarCallback::kFullAlphanumeric,
-         IDS_FULL_ALPHANUMERIC, IDI_FULL_ALPHANUMERIC},
-        {kTipLangBarItemTypeDefault, TipLangBarCallback::kHalfKatakana,
-         IDS_HALF_KATAKANA, IDI_HALF_KATAKANA},
-        {kTipLangBarItemTypeDefault, TipLangBarCallback::kHalfAlphanumeric,
-         IDS_HALF_ALPHANUMERIC, IDI_HALF_ALPHANUMERIC},
         {kTipLangBarItemTypeDefault, TipLangBarCallback::kDirect, IDS_DIRECT,
          IDI_DIRECT},
         {kTipLangBarItemTypeSeparator, 0, 0, 0},
-        {kTipLangBarItemTypeDefault, TipLangBarCallback::kDictionary,
-         IDS_DICTIONARY, 0},
         {kTipLangBarItemTypeDefault, TipLangBarCallback::kWordRegister,
          IDS_WORD_REGISTER, 0},
         {kTipLangBarItemTypeDefault, TipLangBarCallback::kProperty,
          IDS_PROPERTY, 0},
-        {kTipLangBarItemTypeSeparator, 0, 0, 0},
-        {kTipLangBarItemTypeDefault, TipLangBarCallback::kAbout, IDS_ABOUT, 0},
-        {kTipLangBarItemTypeDefault, TipLangBarCallback::kHelp, IDS_HELP, 0},
     };
 
     auto input_mode_menu = MakeComPtr<TipLangBarButton>(text_service);

@@ -425,6 +425,12 @@ void TipUiHandlerConventional::OnActivate(TipTextService* text_service) {
 }
 
 void TipUiHandlerConventional::OnDeactivate() {
+  // Kombu: hide the candidate window when switching to another input method
+  // (e.g. Alt+Shift).
+  RendererCommand command;
+  command.set_type(RendererCommand::UPDATE);
+  command.set_visible(false);
+  Win32RendererClient::OnUpdated(command);
   Win32RendererClient::OnUIThreadUninitialized();
 }
 

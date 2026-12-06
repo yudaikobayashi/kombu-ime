@@ -264,6 +264,22 @@ HRESULT OnTestKey(TipTextService* text_service, ITfContext* context,
 
   *private_context->mutable_last_down_key() = next_state.last_down_key;
 
+  // Candidates shown right after a commit (zero query suggestion) have no
+  // composition. When a key goes to the application instead (e.g. arrows or
+  // Enter), close them; otherwise the window stays on the screen.
+  const bool zero_query_shown =
+      is_key_down && !private_context->last_output().has_preedit() &&
+      (private_context->last_output().has_candidate_window() ||
+       private_context->last_output().has_all_candidate_words());
+  if (zero_query_shown && !result.should_be_eaten) {
+    private_context->mutable_last_output()->Clear();
+    TipEditSession::CancelCompositionAsync(text_service, context);
+    // The app may clear or replace the text right after this key (e.g. a chat
+    // sends the message on Enter), and then the edit session above cannot
+    // update the UI. Redraw from the cleared output as well.
+    TipEditSession::OnLayoutChangedAsync(text_service, context);
+  }
+
   if (result.should_be_sent_to_server && temporal_output.has_consumed()) {
     *private_context->mutable_last_output() = temporal_output;
   }

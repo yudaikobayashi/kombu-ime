@@ -71,14 +71,14 @@ END
     #if defined(GOOGLE_JAPANESE_INPUT_BUILD)
       #define MOZC_RES_INTERNAL_NAME "GoogleIMEJaTIP64Arm"
     #elif defined(MOZC_BUILD)
-      #define MOZC_RES_INTERNAL_NAME "mozc_tip64Arm"
+      #define MOZC_RES_INTERNAL_NAME "kombu_tip64Arm"
     #endif
   #endif
   #ifndef MOZC_RES_ORIGINAL_FILENAME
     #if defined(GOOGLE_JAPANESE_INPUT_BUILD)
       #define MOZC_RES_ORIGINAL_FILENAME "GoogleIMEJaTIP64Arm.dll"
     #elif defined(MOZC_BUILD)
-      #define MOZC_RES_ORIGINAL_FILENAME "mozc_tip64arm.dll"
+      #define MOZC_RES_ORIGINAL_FILENAME "kombu_tip64arm.dll"
     #endif
   #endif
 #elif defined(_WIN64)
@@ -86,14 +86,14 @@ END
     #if defined(GOOGLE_JAPANESE_INPUT_BUILD)
       #define MOZC_RES_INTERNAL_NAME "GoogleIMEJaTIP64"
     #elif defined(MOZC_BUILD)
-      #define MOZC_RES_INTERNAL_NAME "mozc_tip64"
+      #define MOZC_RES_INTERNAL_NAME "kombu_tip64"
     #endif
   #endif
   #ifndef MOZC_RES_ORIGINAL_FILENAME
     #if defined(GOOGLE_JAPANESE_INPUT_BUILD)
       #define MOZC_RES_ORIGINAL_FILENAME "GoogleIMEJaTIP64.dll"
     #elif defined(MOZC_BUILD)
-      #define MOZC_RES_ORIGINAL_FILENAME "mozc_tip64.dll"
+      #define MOZC_RES_ORIGINAL_FILENAME "kombu_tip64.dll"
     #endif
   #endif
 #else
@@ -101,14 +101,14 @@ END
     #if defined(GOOGLE_JAPANESE_INPUT_BUILD)
       #define MOZC_RES_INTERNAL_NAME "GoogleIMEJaTIP32"
     #elif defined(MOZC_BUILD)
-      #define MOZC_RES_INTERNAL_NAME "mozc_tip32"
+      #define MOZC_RES_INTERNAL_NAME "kombu_tip32"
     #endif
   #endif
   #ifndef MOZC_RES_ORIGINAL_FILENAME
     #if defined(GOOGLE_JAPANESE_INPUT_BUILD)
       #define MOZC_RES_ORIGINAL_FILENAME "GoogleIMEJaTIP32.dll"
     #elif defined(MOZC_BUILD)
-      #define MOZC_RES_ORIGINAL_FILENAME "mozc_tip32.dll"
+      #define MOZC_RES_ORIGINAL_FILENAME "kombu_tip32.dll"
     #endif
   #endif
 #endif
@@ -116,7 +116,7 @@ END
   #if defined(GOOGLE_JAPANESE_INPUT_BUILD)
     #define MOZC_RES_FILE_DESCRIPTION "Google 日本語入力 TIP モジュール"
   #elif defined(MOZC_BUILD)
-    #define MOZC_RES_FILE_DESCRIPTION "Mozc TIP Module"
+    #define MOZC_RES_FILE_DESCRIPTION "Kombu IME TIP Module"
   #endif
 #endif
 #ifndef MOZC_RES_FILETYPE
@@ -138,20 +138,20 @@ BEGIN
     IDS_IME_DISPLAYNAME     "Google 日本語入力"
     IDS_TEXTSERVICE_DISPLAYNAME_SYNONYM  "Google 日本語入力"
 #else
-    IDS_IME_DISPLAYNAME     "Mozc"
-    IDS_TEXTSERVICE_DISPLAYNAME_SYNONYM  "Mozc"
+    IDS_IME_DISPLAYNAME     "Kombu IME"
+    IDS_TEXTSERVICE_DISPLAYNAME_SYNONYM  "Kombu IME"
 #endif
     IDS_WIN8_TRAY_ITEM      "右クリックで IME のオプションを表示します"
-    IDS_DIRECT              "直接入力"
+    IDS_DIRECT              "英数"
     IDS_HIRAGANA            "ひらがな"
-    IDS_PROPERTY            "プロパティ"
+    IDS_PROPERTY            "設定"
     IDS_DICTIONARY          "辞書ツール"
     IDS_WORD_REGISTER       "単語登録"
     IDS_HELP                "ヘルプ"
 #if defined(GOOGLE_JAPANESE_INPUT_BUILD)
     IDS_ABOUT               "Google 日本語入力について"
 #else
-    IDS_ABOUT               "Mozc について"
+    IDS_ABOUT               "Kombu IME について"
 #endif
     IDS_FULL_KATAKANA       "全角カタカナ"
     IDS_HALF_ALPHANUMERIC   "半角英数"
@@ -165,10 +165,10 @@ BEGIN
     IDS_CANDIDATE_WINDOW             "Google 日本語入力 候補ウィンドウ"
     IDS_INDICATOR_WINDOW             "Google 日本語入力 インジケータ ウィンドウ"
 #else
-    IDS_UNOBSERVABLE_SUGGEST_WINDOW  "Mozc サジェストウィンドウ"
-    IDS_OBSERVABLE_SUGGEST_WINDOW    "Mozc サジェスト候補ウィンドウ"
-    IDS_CANDIDATE_WINDOW             "Mozc 候補ウィンドウ"
-    IDS_INDICATOR_WINDOW             "Mozc インジケータ ウィンドウ"
+    IDS_UNOBSERVABLE_SUGGEST_WINDOW  "Kombu サジェストウィンドウ"
+    IDS_OBSERVABLE_SUGGEST_WINDOW    "Kombu サジェスト候補ウィンドウ"
+    IDS_CANDIDATE_WINDOW             "Kombu 候補ウィンドウ"
+    IDS_INDICATOR_WINDOW             "Kombu インジケータ ウィンドウ"
 #endif
 END
 
@@ -178,20 +178,20 @@ BEGIN
     IDS_IME_DISPLAYNAME     "Google Japanese Input"
     IDS_TEXTSERVICE_DISPLAYNAME_SYNONYM  "Google Japanese Input"
 #else
-    IDS_IME_DISPLAYNAME     "Mozc"
-    IDS_TEXTSERVICE_DISPLAYNAME_SYNONYM  "Mozc"
+    IDS_IME_DISPLAYNAME     "Kombu IME"
+    IDS_TEXTSERVICE_DISPLAYNAME_SYNONYM  "Kombu IME"
 #endif
     IDS_WIN8_TRAY_ITEM      "Right click to show IME options"
-    IDS_DIRECT              "Direct Input"
+    IDS_DIRECT              "Alphanumeric"
     IDS_HIRAGANA            "Hiragana"
-    IDS_PROPERTY            "Properties"
+    IDS_PROPERTY            "Settings"
     IDS_DICTIONARY          "Dictionary Tool"
     IDS_WORD_REGISTER       "Add Word"
     IDS_HELP                "Help"
 #if defined(GOOGLE_JAPANESE_INPUT_BUILD)
     IDS_ABOUT               "About Google Japanese Input"
 #else
-    IDS_ABOUT               "About Mozc"
+    IDS_ABOUT               "About Kombu IME"
 #endif
     IDS_FULL_KATAKANA       "Full-width Katakana"
     IDS_HALF_ALPHANUMERIC   "Half-width Alphanumeric"
@@ -204,9 +204,9 @@ BEGIN
     IDS_OBSERVABLE_SUGGEST_WINDOW    "Google Japanese Input Suggestion Candidate Window"
     IDS_CANDIDATE_WINDOW             "Google Japanese Input Candidate Window"
 #else
-    IDS_UNOBSERVABLE_SUGGEST_WINDOW  "Mozc Suggestion Window"
-    IDS_OBSERVABLE_SUGGEST_WINDOW    "Mozc Suggestion Candidate Window"
-    IDS_CANDIDATE_WINDOW             "Mozc Candidate Window"
+    IDS_UNOBSERVABLE_SUGGEST_WINDOW  "Kombu Suggestion Window"
+    IDS_OBSERVABLE_SUGGEST_WINDOW    "Kombu Suggestion Candidate Window"
+    IDS_CANDIDATE_WINDOW             "Kombu Candidate Window"
 #endif
 END
 

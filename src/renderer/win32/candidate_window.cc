@@ -35,6 +35,11 @@
 #include <wil/resource.h>
 #include <windows.h>
 
+#include <dwmapi.h>
+#pragma comment(lib, "dwmapi.lib")
+
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <sstream>
@@ -57,6 +62,14 @@ namespace mozc {
 namespace renderer {
 namespace win32 {
 namespace {
+
+// Kombu: the footer icon is as tall as the footer sublabel text.
+int KombuFooterIconSize(TextRenderer* renderer) {
+  return renderer
+      ->MeasureString(TextRenderer::FONTSET_FOOTER_SUBLABEL, L"Kombu")
+      .height;
+}
+
 
 // layout size constants in pixel unit in the default DPI.
 constexpr int kIndicatorWidthInDefaultDPI = 4;
@@ -270,6 +283,11 @@ void CandidateWindow::UpdateDpiDependentResources() {
 
 LRESULT CandidateWindow::OnCreate(LPCREATESTRUCT create_struct) {
   EnableOrDisableWindowForWorkaround();
+  // Kombu: rounded corners on Windows 11 (ignored on older versions).
+  constexpr DWORD kWindowCornerPreference = 33;  // DWMWA_WINDOW_CORNER_PREFERENCE
+  constexpr DWORD kRoundSmall = 3;               // DWMWCP_ROUNDSMALL
+  ::DwmSetWindowAttribute(m_hWnd, kWindowCornerPreference, &kRoundSmall,
+                          sizeof(kRoundSmall));
   return 0;
 }
 
@@ -322,6 +340,19 @@ void CandidateWindow::HandleMouseEvent(UINT nFlags, const CPoint& point,
   }
 
   (void)GetFocusedArrayIndex(*candidate_window_);
+
+  // Kombu: the close button. Hide the window right away and ask the TIP to
+  // drop the candidates.
+  if (ShowsCloseButton() && GetCloseButtonRect().PtInRect(point)) {
+    if (close_candidatewindow) {
+      commands::SessionCommand command;
+      command.set_type(commands::SessionCommand::REVERT);
+      commands::Output output;
+      send_command_interface_->SendCommand(command, &output);
+      ShowWindow(SW_HIDE);
+    }
+    return;
+  }
 
   for (size_t i = 0; i < candidate_window_->candidate_size(); ++i) {
     const commands::CandidateWindow::Candidate& candidate =
@@ -417,10 +448,82 @@ void CandidateWindow::DoPaint(HDC dc) {
   DrawShortcutBackground(dc);
   DrawSelectedRect(dc);
   DrawCells(dc);
+  DrawAiMarks(dc);
   DrawInformationIcon(dc);
   DrawVScrollBar(dc);
   DrawFooter(dc);
   DrawFrame(dc);
+  DrawCloseButton(dc);
+}
+
+bool CandidateWindow::ShowsCloseButton() const {
+  return candidate_window_->category() == commands::SUGGESTION &&
+         candidate_window_->candidate_size() > 0;
+}
+
+CRect CandidateWindow::GetCloseButtonRect() const {
+  const CRect row = ToCRect(table_layout_->GetRowRect(0));
+  const int size = row.Height();
+  return CRect(row.right - size, row.top, row.right, row.top + size);
+}
+
+void CandidateWindow::DrawCloseButton(HDC dc) {
+  if (!ShowsCloseButton()) {
+    return;
+  }
+  const CRect rect = GetCloseButtonRect();
+  // A light circle with a small gray cross, antialiased by 4x4 supersampling
+  // and blended over what is already drawn.
+  const double h = rect.Height();
+  const double cx = rect.left + h / 2.0;
+  const double cy = rect.top + h / 2.0;
+  const double radius = h * 0.31;
+  const double arm = h * 0.11;  // half length of each stroke
+  const double half_pen = std::max(0.6, h * 0.036);
+  constexpr int kCircle[3] = {238, 238, 238};
+  constexpr int kCross[3] = {120, 120, 120};
+  constexpr int kSub = 4;
+  auto segment_distance = [](double px, double py, double ax, double ay,
+                             double bx, double by) {
+    const double dx = bx - ax, dy = by - ay;
+    double t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy);
+    t = std::clamp(t, 0.0, 1.0);
+    const double qx = ax + t * dx - px, qy = ay + t * dy - py;
+    return std::sqrt(qx * qx + qy * qy);
+  };
+  for (int y = rect.top; y < rect.bottom; ++y) {
+    for (int x = rect.left; x < rect.right; ++x) {
+      int circle_hits = 0, cross_hits = 0;
+      for (int sy = 0; sy < kSub; ++sy) {
+        for (int sx = 0; sx < kSub; ++sx) {
+          const double px = x + (sx + 0.5) / kSub;
+          const double py = y + (sy + 0.5) / kSub;
+          const double dx = px - cx, dy = py - cy;
+          if (dx * dx + dy * dy > radius * radius) continue;
+          if (segment_distance(px, py, cx - arm, cy - arm, cx + arm,
+                               cy + arm) <= half_pen ||
+              segment_distance(px, py, cx - arm, cy + arm, cx + arm,
+                               cy - arm) <= half_pen) {
+            ++cross_hits;
+          } else {
+            ++circle_hits;
+          }
+        }
+      }
+      if (circle_hits + cross_hits == 0) continue;
+      const COLORREF bg = ::GetPixel(dc, x, y);
+      const int bgc[3] = {GetRValue(bg), GetGValue(bg), GetBValue(bg)};
+      constexpr int kTotal = kSub * kSub;
+      const int rest = kTotal - circle_hits - cross_hits;
+      int c[3];
+      for (int k = 0; k < 3; ++k) {
+        c[k] = (bgc[k] * rest + kCircle[k] * circle_hits +
+                kCross[k] * cross_hits + kTotal / 2) /
+               kTotal;
+      }
+      ::SetPixel(dc, x, y, RGB(c[0], c[1], c[2]));
+    }
+  }
 }
 
 void CandidateWindow::OnSettingChange(UINT uFlags, LPCTSTR /*lpszSection*/) {
@@ -447,6 +550,34 @@ void CandidateWindow::OnSettingChange(UINT uFlags, LPCTSTR /*lpszSection*/) {
 void CandidateWindow::UpdateLayout(
     const commands::CandidateWindow& candidates) {
   *candidate_window_ = candidates;
+
+  // Kombu: number the suggestions (Ctrl+number picks one), and turn the
+  // marker of candidates added by the language model into a dot.
+  ai_rows_.assign(candidate_window_->candidate_size(), false);
+  for (int i = 0; i < candidate_window_->candidate_size(); ++i) {
+    commands::CandidateWindow::Candidate* candidate =
+        candidate_window_->mutable_candidate(i);
+    commands::Annotation* annotation = candidate->mutable_annotation();
+    // Other rewriters may add to the marker (e.g. "[全] KombuAI" for
+    // full-width letters), so remove only the marker and keep the rest.
+    std::string description = annotation->description();
+    if (size_t pos = description.find("KombuAI"); pos != std::string::npos) {
+      description.erase(pos, 6);
+      while (!description.empty() && description.back() == ' ') {
+        description.pop_back();
+      }
+      if (description.empty()) {
+        annotation->clear_description();
+      } else {
+        annotation->set_description(description);
+      }
+      ai_rows_[i] = true;
+    }
+    if (candidate_window_->category() == commands::SUGGESTION && i < 9 &&
+        !annotation->has_shortcut()) {
+      annotation->set_shortcut(std::to_string(i + 1));
+    }
+  }
 
   // If we detect any change of font parameters, update text renderer
   if (metrics_changed_) {
@@ -514,6 +645,13 @@ void CandidateWindow::UpdateLayout(
           std::max(footer_size.height, index_guide_size.height);
     }
 
+    // Kombu: room for the product icon drawn in DrawFooter.
+    {
+      const int s = KombuFooterIconSize(text_renderer_);
+      footer_size.width += s * 2;
+      footer_size.height = std::max(footer_size.height, s);
+    }
+
     // Calculate the size to display a Footer logo.
     if (footer_logo_.is_valid()) {
       if (candidate_window_->footer().logo_visible()) {
@@ -556,6 +694,7 @@ void CandidateWindow::UpdateLayout(
   table_layout_->EnsureCellSize(COLUMN_GAP1, gap1_size);
 
   bool description_found = false;
+  int max_description_width = 0;
 
   // calculate table size.
   for (size_t i = 0; i < candidate_window_->candidate_size(); ++i) {
@@ -594,6 +733,8 @@ void CandidateWindow::UpdateLayout(
       const Size rendering_size = text_renderer_->MeasureString(
           TextRenderer::FONTSET_DESCRIPTION, text);
       table_layout_->EnsureCellSize(COLUMN_DESCRIPTION, rendering_size);
+      max_description_width =
+          std::max(max_description_width, rendering_size.width);
 
       description_found = true;
     }
@@ -605,6 +746,15 @@ void CandidateWindow::UpdateLayout(
   const Size gap2_size = text_renderer_->MeasureString(
       TextRenderer::FONTSET_CANDIDATE, gap2_string);
   table_layout_->EnsureCellSize(COLUMN_GAP2, gap2_size);
+
+  // Kombu: room for the close button at the right end (after the
+  // description, which is the last column and left aligned).
+  if (ShowsCloseButton()) {
+    const int button = gap2_size.height * 13 / 10;
+    table_layout_->EnsureCellSize(
+        COLUMN_DESCRIPTION,
+        Size(max_description_width + button, gap2_size.height));
+  }
 
   table_layout_->FreezeLayout();
 }
@@ -792,17 +942,34 @@ void CandidateWindow::DrawFooter(HDC dc) {
   }
 
   int right_used = 0;
+  // Kombu: the product icon at the right end of the footer.
+  {
+    const int s = KombuFooterIconSize(text_renderer_);
+    const int padding = s / 2;
+    HICON icon = static_cast<HICON>(::LoadImageW(
+        ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_KOMBU), IMAGE_ICON,
+        s, s, LR_DEFAULTCOLOR));
+    if (icon != nullptr) {
+      ::DrawIconEx(dc, footer_content_rect.Right() - padding - s,
+                   footer_content_rect.Top() +
+                       (footer_content_rect.Height() - s) / 2,
+                   icon, s, s, 0, nullptr, DI_NORMAL);
+      ::DestroyIcon(icon);
+    }
+    right_used = s + padding * 2;
+  }
   if (candidate_window_->footer().index_visible()) {
     const std::wstring index_guide_string =
         mozc::win32::Utf8ToWide(GetIndexGuideString(*candidate_window_));
     const Size index_guide_size = text_renderer_->MeasureString(
         TextRenderer::FONTSET_FOOTER_INDEX, index_guide_string);
-    const Rect index_rect(footer_content_rect.Right() - index_guide_size.width,
+    const Rect index_rect(
+        footer_content_rect.Right() - right_used - index_guide_size.width,
                           footer_content_rect.Top(), index_guide_size.width,
                           footer_content_rect.Height());
     text_renderer_->RenderText(dc, index_guide_string, index_rect,
                                TextRenderer::FONTSET_FOOTER_INDEX);
-    right_used = index_guide_size.width;
+    right_used += index_guide_size.width;
   }
 
   if (candidate_window_->footer().has_label()) {
@@ -834,14 +1001,89 @@ void CandidateWindow::DrawSelectedRect(HDC dc) {
       focused_array_index < candidate_window_->candidate_size()) {
     (void)candidate_window_->candidate(focused_array_index);
 
-    const CRect selected_rect =
+    // Kombu: a rounded highlight slightly inside the row.
+    CRect selected_rect =
         ToCRect(table_layout_->GetRowRect(focused_array_index));
-    FillSolidRect(dc, &selected_rect,
-                  ToColorRef(style_.focused_background_color()));
+    const double scale_factor = GetDPIScalingFactor(dpi_);
+    selected_rect.DeflateRect(static_cast<int>(4 * scale_factor),
+                              static_cast<int>(1 * scale_factor));
+    FillRoundRectAA(dc, selected_rect, 5.0 * scale_factor,
+                    ToColorRef(style_.focused_background_color()));
+  }
+}
 
-    ::SetDCBrushColor(dc, ToColorRef(style_.focused_border_color()));
-    ::FrameRect(dc, &selected_rect,
-                static_cast<HBRUSH>(::GetStockObject(DC_BRUSH)));
+void CandidateWindow::FillRoundRectAA(HDC dc, const CRect& rect, double radius,
+                                      COLORREF color) {
+  if (rect.IsRectEmpty()) {
+    return;
+  }
+  radius = std::min({radius, rect.Width() / 2.0, rect.Height() / 2.0});
+  const int r = static_cast<int>(std::ceil(radius));
+  // Inner part without the corners.
+  CRect middle(rect.left, rect.top + r, rect.right, rect.bottom - r);
+  FillSolidRect(dc, &middle, color);
+  CRect top(rect.left + r, rect.top, rect.right - r, rect.top + r);
+  FillSolidRect(dc, &top, color);
+  CRect bottom(rect.left + r, rect.bottom - r, rect.right - r, rect.bottom);
+  FillSolidRect(dc, &bottom, color);
+  // Corners with 4x4 supersampling.
+  constexpr int kSub = 4;
+  const int corner_x[2] = {rect.left, rect.right - r};
+  const int corner_y[2] = {rect.top, rect.bottom - r};
+  const double center_x[2] = {rect.left + radius, rect.right - radius};
+  const double center_y[2] = {rect.top + radius, rect.bottom - radius};
+  for (int cy = 0; cy < 2; ++cy) {
+    for (int cx = 0; cx < 2; ++cx) {
+      for (int y = corner_y[cy]; y < corner_y[cy] + r; ++y) {
+        for (int x = corner_x[cx]; x < corner_x[cx] + r; ++x) {
+          int hits = 0;
+          for (int sy = 0; sy < kSub; ++sy) {
+            for (int sx = 0; sx < kSub; ++sx) {
+              const double px = x + (sx + 0.5) / kSub;
+              const double py = y + (sy + 0.5) / kSub;
+              const double dx = (cx == 0) ? std::max(0.0, center_x[0] - px)
+                                          : std::max(0.0, px - center_x[1]);
+              const double dy = (cy == 0) ? std::max(0.0, center_y[0] - py)
+                                          : std::max(0.0, py - center_y[1]);
+              if (dx * dx + dy * dy <= radius * radius) ++hits;
+            }
+          }
+          if (hits == 0) continue;
+          const COLORREF bg = ::GetPixel(dc, x, y);
+          constexpr int kTotal = kSub * kSub;
+          auto mix = [&](int a, int b) {
+            return (a * (kTotal - hits) + b * hits + kTotal / 2) / kTotal;
+          };
+          ::SetPixel(dc, x, y,
+                     RGB(mix(GetRValue(bg), GetRValue(color)),
+                         mix(GetGValue(bg), GetGValue(color)),
+                         mix(GetBValue(bg), GetBValue(color))));
+        }
+      }
+    }
+  }
+}
+
+void CandidateWindow::DrawAiMarks(HDC dc) {
+  const double scale_factor = GetDPIScalingFactor(dpi_);
+  for (int i = 0; i < candidate_window_->candidate_size() &&
+                  i < static_cast<int>(ai_rows_.size());
+       ++i) {
+    if (!ai_rows_[i]) {
+      continue;
+    }
+    const std::wstring text =
+        GetDisplayStringByColumn(candidate_window_->candidate(i),
+                                 COLUMN_CANDIDATE);
+    const Size text_size =
+        text_renderer_->MeasureString(TextRenderer::FONTSET_CANDIDATE, text);
+    const Rect cell = table_layout_->GetCellRect(i, COLUMN_CANDIDATE);
+    const double d = 5.0 * scale_factor;  // diameter
+    const int x = cell.Left() + text_size.width + static_cast<int>(4 * scale_factor);
+    const int y = cell.Top() + (cell.Height() - static_cast<int>(d)) / 2;
+    FillRoundRectAA(dc,
+                    CRect(x, y, x + static_cast<int>(d), y + static_cast<int>(d)),
+                    d / 2.0, RGB(120, 160, 230));
   }
 }
 

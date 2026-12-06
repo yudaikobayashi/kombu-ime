@@ -41,6 +41,7 @@
 #include "dictionary/single_kanji_dictionary.h"
 #include "engine/modules.h"
 #include "rewriter/a11y_description_rewriter.h"
+#include "rewriter/ai_rewriter.h"
 #include "rewriter/calculator_rewriter.h"
 #include "rewriter/collocation_rewriter.h"
 #include "rewriter/command_rewriter.h"
@@ -119,6 +120,9 @@ Rewriter::Rewriter(const engine::Modules& modules) {
     AddRewriter(
         std::make_unique<UserSegmentHistoryRewriter>(pos_matcher, pos_group));
   }
+  // Reorders candidates with a local LLM (zenz). Placed after the user
+  // history so that the surrounding context can override the history.
+  AddRewriter(std::make_unique<AiRewriter>());
 
   AddRewriter(std::make_unique<VariantsRewriter>(pos_matcher));
   AddRewriter(std::make_unique<ZipcodeRewriter>(pos_matcher));

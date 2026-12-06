@@ -1135,6 +1135,15 @@ bool Session::DoNothing(commands::Command* command) {
 }
 
 bool Session::Revert(commands::Command* command) {
+  if (context_->state() == ImeContext::PRECOMPOSITION &&
+      context_->converter().CheckState(EngineConverterInterface::SUGGESTION)) {
+    // Close the candidates shown right after a commit (zero query suggestion)
+    // without reverting what was just learned from that commit.
+    context_->mutable_converter()->Reset();
+    command->mutable_output()->set_consumed(true);
+    Output(command);
+    return true;
+  }
   if (context_->state() == ImeContext::PRECOMPOSITION) {
     context_->mutable_converter()->Revert();
     return EchoBackAndClearUndoContext(command);

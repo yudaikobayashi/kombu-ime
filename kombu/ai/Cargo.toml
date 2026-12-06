@@ -1,0 +1,8 @@
+[package]
+name = "kombu-ai"
+version = "0.0.0"
+license = "MIT"
+edition = "2024"
+
+[dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_Security"] }

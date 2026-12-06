@@ -31,12 +31,6 @@
 -->
 
 
-<?define QtCoreFilename="Qt$(var.QtVer)Core.dll" ?>
-<?define QtCoredFilename="Qt$(var.QtVer)Cored.dll" ?>
-<?define QtGuiFilename="Qt$(var.QtVer)Gui.dll" ?>
-<?define QtGuidFilename="Qt$(var.QtVer)Guid.dll" ?>
-<?define QtWidgetsFilename="Qt$(var.QtVer)Widgets.dll" ?>
-<?define QtWidgetsdFilename="Qt$(var.QtVer)Widgetsd.dll" ?>
 
 <?ifndef MozcTIP64ArmPath ?>
   <?define MozcTIP64ArmPath="" ?>
@@ -57,8 +51,8 @@
     http://msdn.microsoft.com/en-us/library/aa367850.aspx.
     So we change the product ID for every new version.
   -->
-  <Package Name="Mozc" Language="1041" Codepage="932" Version="$(var.MozcVersion)" Manufacturer="Google LLC" UpgradeCode="$(var.UpgradeCode)" InstallerVersion="500">
-    <SummaryInformation Keywords="Installer" Description="Mozc インストーラー" Manufacturer="Google LLC" Codepage="932" />
+  <Package Name="Kombu IME" Language="1041" Codepage="932" Version="$(var.MozcVersion)" Manufacturer="Yudai Kobayashi" UpgradeCode="$(var.UpgradeCode)" InstallerVersion="500">
+    <SummaryInformation Keywords="Installer" Description="Kombu IME インストーラー" Manufacturer="Yudai Kobayashi" Codepage="932" />
 
     <!--
        While obtaining the OS build number from the registry does not seem to be officially
@@ -101,11 +95,11 @@
     <Property Id="OS_BUILD_NUMBER" Secure="yes">
       <RegistrySearch Id="CurrentBuildNumberValue" Type="raw" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" />
     </Property>
-    <Launch Condition="(OS_BUILD_NUMBER AND (OS_BUILD_NUMBER &gt;= 17763)) OR (REMOVE=&quot;ALL&quot;)" Message="Mozc をインストールするには Windows 10 1809 以降にアップグレードする必要があります。" />
+    <Launch Condition="(OS_BUILD_NUMBER AND (OS_BUILD_NUMBER &gt;= 17763)) OR (REMOVE=&quot;ALL&quot;)" Message="Kombu IME をインストールするには Windows 10 1809 以降にアップグレードする必要があります。" />
 
     <!-- Check if the user have the administrative privileges. -->
-    <Launch Condition="Privileged" Message="Mozc をインストールするには管理者権限が必要です。" />
-    <Media Id="1" Cabinet="Mozc.cab" EmbedCab="yes" CompressionLevel="high" />
+    <Launch Condition="Privileged" Message="Kombu IME をインストールするには管理者権限が必要です。" />
+    <Media Id="1" Cabinet="Kombu.cab" EmbedCab="yes" CompressionLevel="high" />
 
     <?if $(var.MozcTIP64ArmPath) == "" and $(var.MozcTIP64XPath) == "" and $(var.MozcUniversalInstaller) == "" ?>
       <!--
@@ -136,10 +130,10 @@
     </Upgrade>
 
     <UI>
-      <Error Id="4000" Message="新しいバージョンの Mozc が既にインストールされています。" />
+      <Error Id="4000" Message="新しいバージョンの Kombu IME が既にインストールされています。" />
     </UI>
 
-    <Feature Id="MozcInstall" Title="Mozc" Level="1">
+    <Feature Id="MozcInstall" Title="Kombu IME" Level="1">
       <ComponentRef Id="MozcTIP32" />
       <ComponentRef Id="MozcTIP64" />
       <?if $(var.MozcTIP64ArmPath) != "" and $(var.MozcTIP64XPath) != "" ?>
@@ -157,20 +151,22 @@
         <ComponentRef Id="msvcp140_2" />
         <ComponentRef Id="vcruntime140" />
         <ComponentRef Id="vcruntime140_1" />
-        <ComponentRef Id="QtCoreDll" />
-        <ComponentRef Id="QtGuiDll" />
-        <ComponentRef Id="QtWidgetsDll" />
-        <ComponentRef Id="QWindowsDll" />
-      <?else?>
-        <ComponentRef Id="QtCoredDll" />
-        <ComponentRef Id="QtGuidDll" />
-        <ComponentRef Id="QtWidgetsdDll" />
-        <ComponentRef Id="QWindowsdDll" />
       <?endif?>
       <ComponentRef Id="SysProcs" />
       <ComponentRef Id="PrelaunchProcesses" />
       <ComponentRef Id="CreditsEn" />
+      <ComponentRef Id="KombuAi" />
+      <ComponentRef Id="KombuAiAutostart" />
+      <ComponentGroupRef Id="KombuAiLlama" />
+      <ComponentGroupRef Id="KombuAiModels" />
     </Feature>
+
+    <!--
+      Kombu: never close running apps. Files in use (the input method DLL
+      loaded in apps) are replaced by renaming, so apps keep the old copy and
+      apps started later load the new one.
+    -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
 
     <Binary Id="mozc_installer_helper.dll" SourceFile="$(var.CustomActions64Path)" />
 
@@ -190,6 +186,9 @@
     <CustomAction Id="RestoreServiceState" DllEntry="RestoreServiceState" Impersonate="no" Execute="deferred" Return="ignore" BinaryRef="mozc_installer_helper.dll" />
     <CustomAction Id="StopCacheServiceForRollback" DllEntry="StopCacheService" Impersonate="no" Execute="rollback" Return="ignore" BinaryRef="mozc_installer_helper.dll" />
     <CustomAction Id="NewerVersionError" Error="4000" />
+    <!-- Kombu: the AI launcher (its models stop with it). -->
+    <CustomAction Id="StopKombuAi" Directory="MozcDir" ExeCommand="&quot;[SystemFolder]taskkill.exe&quot; /F /IM kombu_ai.exe" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="StartKombuAi" FileRef="kombu_ai.exe" ExeCommand="" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
 
     <InstallExecuteSequence>
       <Custom Action="InitialInstallation" After="InstallInitialize" Condition="(NOT (REMOVE=&quot;ALL&quot;)) AND (NOT UPGRADING)" />
@@ -208,6 +207,8 @@
         needs to be callled before the InstallValidate action.
       -->
       <Custom Action="ShutdownServer" Before="InstallValidate" />
+      <Custom Action="StopKombuAi" Before="RemoveFiles" />
+      <Custom Action="StartKombuAi" After="InstallFinalize" Condition="NOT (REMOVE=&quot;ALL&quot;)" />
       <Custom Action="NewerVersionError" After="FindRelatedProducts" Condition="NEWERVERSIONDETECTED" />
       <!--
         RemoveExistingProducts needs to be scheduled between InstallExecute and
@@ -241,12 +242,12 @@
     </InstallExecuteSequence>
 
     <StandardDirectory Id="ProgramFilesFolder">
-      <Directory Id="MozcDir" Name="Mozc">
+      <Directory Id="MozcDir" Name="Kombu">
         <Component Id="MozcConverter">
-          <File Id="mozc_server.exe" Name="mozc_server.exe" DiskId="1" Checksum="yes" Source="$(var.MozcServer64Path)" Vital="yes" />
+          <File Id="mozc_server.exe" Name="kombu_server.exe" DiskId="1" Checksum="yes" Source="$(var.MozcServer64Path)" Vital="yes" />
         </Component>
         <Component Id="MozcCacheService">
-          <File Id="mozc_cache_service.exe" Name="mozc_cache_service.exe" DiskId="1" Checksum="yes" Source="$(var.MozcCacheService64Path)" Vital="yes" KeyPath="yes" />
+          <File Id="mozc_cache_service.exe" Name="kombu_cache_service.exe" DiskId="1" Checksum="yes" Source="$(var.MozcCacheService64Path)" Vital="yes" KeyPath="yes" />
           <!--
             To use localized description, set Description as follows:
               Description="@[#mozc_cache_service.exe],-N"
@@ -260,7 +261,7 @@
             |mozc::kMozcCacheServiceName| defined in base/const.h.
             TODO(yukawa): Share these parameters. http://b/2357270
           -->
-          <ServiceInstall Id="MozcCacheService" Name="MozcCacheService" DisplayName="@[#mozc_cache_service.exe],-100" Description="@[#mozc_cache_service.exe],-101" Type="ownProcess" Start="auto" ErrorControl="normal" />
+          <ServiceInstall Id="MozcCacheService" Name="KombuCacheService" DisplayName="@[#mozc_cache_service.exe],-100" Description="@[#mozc_cache_service.exe],-101" Type="ownProcess" Start="auto" ErrorControl="normal" />
           <!--
             The following entry which stops our cache service both on
             installation and uninstallation should be the first entry in
@@ -268,30 +269,30 @@
             recognise that the specified service will be stopped during the
             instalaltion.  See http://b/2440272 for details.
           -->
-          <ServiceControl Id="StopMozcCacheService" Name="MozcCacheService" Stop="both" Remove="uninstall" Wait="yes" />
+          <ServiceControl Id="StopMozcCacheService" Name="KombuCacheService" Stop="both" Remove="uninstall" Wait="yes" />
         </Component>
         <Component Id="MozcTIP32" Permanent="no" Bitness="always32">
-          <File Id="mozc_tip32.dll" Name="mozc_tip32.dll" DiskId="1" Checksum="yes" Source="$(var.MozcTIP32Path)" Vital="yes" />
+          <File Id="mozc_tip32.dll" Name="kombu_tip32.dll" DiskId="1" Checksum="yes" Source="$(var.MozcTIP32Path)" Vital="yes" />
         </Component>
         <Component Id="MozcTIP64" Permanent="no" Bitness="always64">
-          <File Id="mozc_tip64.dll" Name="mozc_tip64.dll" DiskId="1" Checksum="yes" Source="$(var.MozcTIP64Path)" Vital="yes" />
+          <File Id="mozc_tip64.dll" Name="kombu_tip64.dll" DiskId="1" Checksum="yes" Source="$(var.MozcTIP64Path)" Vital="yes" />
         </Component>
         <?if $(var.MozcTIP64ArmPath) != "" and $(var.MozcTIP64XPath) != "" ?>
           <Component Id="MozcTIP64Arm" Permanent="no" Bitness="always64">
-            <File Id="mozc_tip64arm.dll" Name="mozc_tip64arm.dll" DiskId="1" Checksum="yes" Source="$(var.MozcTIP64ArmPath)" Vital="yes" />
+            <File Id="mozc_tip64arm.dll" Name="kombu_tip64arm.dll" DiskId="1" Checksum="yes" Source="$(var.MozcTIP64ArmPath)" Vital="yes" />
           </Component>
           <Component Id="MozcTIP64X" Permanent="no" Bitness="always64">
-            <File Id="mozc_tip64x.dll" Name="mozc_tip64x.dll" DiskId="1" Checksum="yes" Source="$(var.MozcTIP64XPath)" Vital="yes" />
+            <File Id="mozc_tip64x.dll" Name="kombu_tip64x.dll" DiskId="1" Checksum="yes" Source="$(var.MozcTIP64XPath)" Vital="yes" />
           </Component>
         <?endif?>
         <Component Id="MozcBroker" Permanent="no">
-          <File Id="mozc_broker.exe" Name="mozc_broker.exe" DiskId="1" Checksum="yes" Source="$(var.MozcBroker64Path)" Vital="yes" />
+          <File Id="mozc_broker.exe" Name="kombu_broker.exe" DiskId="1" Checksum="yes" Source="$(var.MozcBroker64Path)" Vital="yes" />
         </Component>
         <Component Id="MozcRenderer">
-          <File Id="mozc_renderer.exe" Name="mozc_renderer.exe" DiskId="1" Vital="yes" Checksum="yes" Source="$(var.MozcRenderer64Path)" />
+          <File Id="mozc_renderer.exe" Name="kombu_renderer.exe" DiskId="1" Vital="yes" Checksum="yes" Source="$(var.MozcRenderer64Path)" />
         </Component>
         <Component Id="MozcTool">
-          <File Id="mozc_tool.exe" Name="mozc_tool.exe" DiskId="1" Checksum="yes" Source="$(var.MozcToolPath)" Vital="yes" />
+          <File Id="mozc_tool.exe" Name="kombu_tool.exe" DiskId="1" Checksum="yes" Source="$(var.MozcToolPath)" Vital="yes" />
         </Component>
         <?if $(var.VSConfigurationName) = "Release" ?>
           <Component Id="msvcp140">
@@ -309,57 +310,18 @@
           <Component Id="vcruntime140_1">
             <File Id="vcruntime140_1.dll" Name="vcruntime140_1.dll" DiskId="1" Checksum="yes" Source="$(var.ReleaseRedistCrt64Dir)/vcruntime140_1.dll" />
           </Component>
-          <Component Id="QtCoreDll">
-            <!-- Always overwrite: b/31845781 -->
-            <RemoveFile Id="$(var.QtCoreFilename)" Name="$(var.QtCoreFilename)" On="install" />
-            <File Id="$(var.QtCoreFilename)" Name="$(var.QtCoreFilename)" DiskId="1" Vital="yes" Checksum="yes" Source="$(var.QtDir)/bin/$(var.QtCoreFilename)" />
-          </Component>
-          <Component Id="QtGuiDll">
-            <!-- Always overwrite: b/31845781 -->
-            <RemoveFile Id="$(var.QtGuiFilename)" Name="$(var.QtGuiFilename)" On="install" />
-            <File Id="$(var.QtGuiFilename)" Name="$(var.QtGuiFilename)" DiskId="1" Vital="yes" Checksum="yes" Source="$(var.QtDir)/bin/$(var.QtGuiFilename)" />
-          </Component>
-          <Component Id="QtWidgetsDll">
-            <!-- Always overwrite: b/31845781 -->
-            <RemoveFile Id="$(var.QtWidgetsFilename)" Name="$(var.QtWidgetsFilename)" On="install" />
-            <File Id="$(var.QtWidgetsFilename)" Name="$(var.QtWidgetsFilename)" DiskId="1" Vital="yes" Checksum="yes" Source="$(var.QtDir)/bin/$(var.QtWidgetsFilename)" />
-          </Component>
-        <?else?>
-          <Component Id="QtCoredDll">
-            <!-- Always overwrite: b/31845781 -->
-            <RemoveFile Id="$(var.QtCoredFilename)" Name="$(var.QtCoredFilename)" On="install" />
-            <File Id="$(var.QtCoredFilename)" Name="$(var.QtCoredFilename)" DiskId="1" Vital="yes" Checksum="yes" Source="$(var.QtDir)/bin/$(var.QtCoredFilename)" />
-          </Component>
-          <Component Id="QtGuidDll">
-            <!-- Always overwrite: b/31845781 -->
-            <RemoveFile Id="$(var.QtGuidFilename)" Name="$(var.QtGuidFilename)" On="install" />
-            <File Id="$(var.QtGuidFilename)" Name="$(var.QtGuidFilename)" DiskId="1" Vital="yes" Checksum="yes" Source="$(var.QtDir)/bin/$(var.QtGuidFilename)" />
-          </Component>
-          <Component Id="QtWidgetsdDll">
-            <!-- Always overwrite: b/31845781 -->
-            <RemoveFile Id="$(var.QtWidgetsdFilename)" Name="$(var.QtWidgetsdFilename)" On="install" />
-            <File Id="$(var.QtWidgetsdFilename)" Name="$(var.QtWidgetsdFilename)" DiskId="1" Vital="yes" Checksum="yes" Source="$(var.QtDir)/bin/$(var.QtWidgetsdFilename)" />
-          </Component>
         <?endif?>
+        <Component Id="KombuAi">
+          <File Id="kombu_ai.exe" Name="kombu_ai.exe" DiskId="1" Checksum="yes" Source="$(var.KombuExtraDir)/update/kombu_ai.exe" Vital="yes" />
+        </Component>
+        <Directory Id="KombuAiDir" Name="ai">
+          <Directory Id="KombuAiLlamaDir" Name="llama" />
+          <Directory Id="KombuAiModelsDir" Name="models" />
+        </Directory>
         <Directory Id="DocumentsDir" Name="documents">
           <Component Id="CreditsEn">
             <File Id="credits_en.html" Name="credits_en.html" DiskId="1" Checksum="yes" Vital="yes" Source="$(var.DocumentsDir)/credits_en.html" />
           </Component>
-        </Directory>
-        <Directory Id="QtPlatformsPluginDir" Name="platforms">
-          <?if $(var.VSConfigurationName) = "Debug" ?>
-            <Component Id="QWindowsdDll">
-              <!-- Always overwrite: b/31845781 -->
-              <RemoveFile Id="qwindowsd.dll" Name="qwindowsd.dll" On="install" />
-              <File Id="qwindowsd.dll" Name="qwindowsd.dll" DiskId="1" Vital="yes" Checksum="yes" Source="$(var.QtDir)/plugins/platforms/qwindowsd.dll" />
-            </Component>
-          <?else?>
-            <Component Id="QWindowsDll">
-              <!-- Always overwrite: b/31845781 -->
-              <RemoveFile Id="qwindows.dll" Name="qwindows.dll" On="install" />
-              <File Id="qwindows.dll" Name="qwindows.dll" DiskId="1" Vital="yes" Checksum="yes" Source="$(var.QtDir)/plugins/platforms/qwindows.dll" />
-            </Component>
-          <?endif?>
         </Directory>
       </Directory>
     </StandardDirectory>
@@ -370,16 +332,28 @@
       connection.
     -->
     <Component Id="SysProcs" Directory="TARGETDIR">
-      <RegistryValue Id="SysProcsMozcConverter" Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\Terminal Server\SysProcs" Name="mozc_server.exe" Value="0" Action="write" Type="integer" />
-      <RegistryValue Id="SysProcsMozcRenderer" Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\Terminal Server\SysProcs" Name="mozc_renderer.exe" Value="0" Action="write" Type="integer" />
+      <RegistryValue Id="SysProcsMozcConverter" Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\Terminal Server\SysProcs" Name="kombu_server.exe" Value="0" Action="write" Type="integer" />
+      <RegistryValue Id="SysProcsMozcRenderer" Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\Terminal Server\SysProcs" Name="kombu_renderer.exe" Value="0" Action="write" Type="integer" />
     </Component>
 
     <!--
       Write a registry key to launch mozc_server.exe and
       mozc_renderer.exe automatically after user logon.
     -->
+    <ComponentGroup Id="KombuAiLlama" Directory="KombuAiLlamaDir">
+      <Files Include="$(var.KombuExtraDir)/ai/llama/**" />
+    </ComponentGroup>
+    <ComponentGroup Id="KombuAiModels" Directory="KombuAiModelsDir">
+      <Files Include="$(var.KombuExtraDir)/ai/models/**" />
+    </ComponentGroup>
+
+    <!-- Kombu: start the AI launcher at logon. -->
+    <Component Id="KombuAiAutostart" Directory="TARGETDIR">
+      <RegistryValue Id="RunKombuAi" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Kombu IME AI" Action="write" Type="string" Value="&quot;[MozcDir]kombu_ai.exe&quot;" />
+    </Component>
+
     <Component Id="PrelaunchProcesses" Directory="TARGETDIR">
-      <RegistryValue Id="RunBroker" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Mozc Prelauncher" Action="write" Type="string" Value="&quot;[MozcDir]mozc_broker.exe&quot; --mode=prelaunch_processes" />
+      <RegistryValue Id="RunBroker" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Kombu Prelauncher" Action="write" Type="string" Value="&quot;[MozcDir]kombu_broker.exe&quot; --mode=prelaunch_processes" />
     </Component>
   </Package>
 </Wix>

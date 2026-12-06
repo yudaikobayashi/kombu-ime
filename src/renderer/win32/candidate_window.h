@@ -38,6 +38,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "base/const.h"
 #include "base/coordinates.h"
@@ -128,6 +129,13 @@ class CandidateWindow : public ATL::CWindowImpl<CandidateWindow, ATL::CWindow,
   void DrawInformationIcon(HDC dc);
   void DrawBackground(HDC dc);
   void DrawFrame(HDC dc);
+  // Kombu: close button at the top right of suggestion windows.
+  bool ShowsCloseButton() const;
+  CRect GetCloseButtonRect() const;
+  void DrawCloseButton(HDC dc);
+  void DrawAiMarks(HDC dc);
+  static void FillRoundRectAA(HDC dc, const CRect& rect, double radius,
+                              COLORREF color);
 
   // Recomputes DPI-dependent cached resources (footer logo and indicator
   // width) for the current |dpi_|.
@@ -197,6 +205,8 @@ class CandidateWindow : public ATL::CWindowImpl<CandidateWindow, ATL::CWindow,
   }
 
   std::unique_ptr<commands::CandidateWindow> candidate_window_;
+  // Kombu: rows holding a candidate added by the language model.
+  std::vector<bool> ai_rows_;
   wil::unique_hbitmap footer_logo_;
   Size footer_logo_display_size_;
   client::SendCommandInterface* send_command_interface_;

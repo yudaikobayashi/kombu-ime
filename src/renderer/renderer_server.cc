@@ -94,8 +94,10 @@ class RendererServerSendCommand : public client::SendCommandInterface {
   bool SendCommand(const mozc::commands::SessionCommand& command,
                    mozc::commands::Output* output) override {
 #ifdef _WIN32
+    // Kombu: REVERT is sent by the close button of the candidate window.
     if ((command.type() != commands::SessionCommand::SELECT_CANDIDATE) &&
-        (command.type() != commands::SessionCommand::HIGHLIGHT_CANDIDATE)) {
+        (command.type() != commands::SessionCommand::HIGHLIGHT_CANDIDATE) &&
+        (command.type() != commands::SessionCommand::REVERT)) {
       // Unsupported command.
       return false;
     }

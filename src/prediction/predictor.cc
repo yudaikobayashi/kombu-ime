@@ -211,8 +211,14 @@ std::vector<Result> Predictor::PredictForDesktop(
   // >= suggestions_size.
   if (user_history_results.size() < prediction_size) {
     ConversionRequest::Options options2 = request_for_prediction.options();
+    // Kombu: for suggestions, fetch a larger pool; AiRewriter reorders it by
+    // context and cuts it back to suggestions_size.
+    constexpr int kSuggestionPoolSize = 30;
+    const int remaining = prediction_size - user_history_results.size();
     options2.max_dictionary_prediction_candidates_size =
-        prediction_size - user_history_results.size();
+        request.request_type() == ConversionRequest::SUGGESTION
+            ? std::max(remaining, kSuggestionPoolSize)
+            : remaining;
     const ConversionRequest request_for_prediction2 =
         ConversionRequestBuilder()
             .SetConversionRequestView(request_for_prediction)

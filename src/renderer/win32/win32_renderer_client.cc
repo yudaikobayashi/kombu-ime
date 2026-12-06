@@ -118,6 +118,17 @@ class SenderThread {
       constexpr DWORD kRendererEventSignaled = WAIT_OBJECT_0 + 1;
       if (wait_result == kQuitEventSignaled) {
         // handles[0], that is, quit event is signaled.
+        // Kombu: send the last command (e.g. hiding the window on
+        // deactivation) before quitting.
+        if (::WaitForSingleObject(command_event_.get(), 0) == WAIT_OBJECT_0) {
+          RendererCommand command;
+          {
+            absl::MutexLock lock(mutex_);
+            command.Swap(&renderer_command_);
+            command_event_.ResetEvent();
+          }
+          renderer_client->ExecCommand(command);
+        }
         break;
       }
       if (wait_result != kRendererEventSignaled) {

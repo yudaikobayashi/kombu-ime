@@ -362,6 +362,30 @@ message Config {
 
   //////////////////////////////////////////////////////////////
   //
+  // Kombu (2000-2099)
+  //
+  // Rerank and extend suggestions with the local language model.
+  optional bool kombu_use_language_model = 2000 [default = true];
+  // Send the text before the cursor to the language model.
+  optional bool kombu_use_context = 2001 [default = true];
+  enum CandidateLayout {
+    LAYOUT_VERTICAL = 0;
+    LAYOUT_HORIZONTAL = 1;
+  }
+  optional CandidateLayout kombu_candidate_layout = 2002
+      [default = LAYOUT_VERTICAL];
+  // Show suggestions from the first character.
+  optional bool kombu_suggest_from_first_char = 2003 [default = true];
+  enum UiLanguage {
+    UI_LANGUAGE_AUTO = 0;  // follow the OS
+    UI_LANGUAGE_JAPANESE = 1;
+    UI_LANGUAGE_ENGLISH = 2;
+  }
+  // Language of the settings and dictionary windows.
+  optional UiLanguage kombu_ui_language = 2004 [default = UI_LANGUAGE_AUTO];
+
+  //////////////////////////////////////////////////////////////
+  //
   // Cloud (300-319)
   //
   // Configuration for cloud sync feature. This field is obsolete.

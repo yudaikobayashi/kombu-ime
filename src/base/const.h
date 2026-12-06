@@ -35,8 +35,8 @@ namespace mozc {
 inline constexpr char kProductNameInEnglish[] = "Google Japanese Input";
 #define kProductPrefix "GoogleJapaneseInput"
 #else  // GOOGLE_JAPANESE_INPUT_BUILD
-inline constexpr char kProductNameInEnglish[] = "Mozc";
-#define kProductPrefix "Mozc"
+inline constexpr char kProductNameInEnglish[] = "Kombu";
+#define kProductPrefix "Kombu"
 #endif  // GOOGLE_JAPANESE_INPUT_BUILD
 
 inline constexpr char kVersionRewriterVersionPrefix[] = kProductPrefix "-";
@@ -98,35 +98,35 @@ inline constexpr wchar_t kMozcRegKey[] =
 inline constexpr wchar_t kElevatedProcessDisabledKey[] =
     L"Software\\Policies\\Google\\Google Japanese Input\\Preferences";
 #else   // !GOOGLE_JAPANESE_INPUT_BUILD
-inline constexpr char kCompanyNameInEnglish[] = "Mozc Project";
+inline constexpr char kCompanyNameInEnglish[] = "Kombu Project";
 // Use Local prefix so that modules running under AppContainer can access.
-inline constexpr char kEventPathPrefix[] = "Local\\Mozc.event.";
-inline constexpr char kMutexPathPrefix[] = "Local\\Mozc.mutex.";
-inline constexpr char kMozcServerName[] = "mozc_server.exe";
-inline constexpr char kIMEFile[] = "mozc_ja.ime";
-inline constexpr char kMozcTIP32[] = "mozc_tip32.dll";
-inline constexpr char kMozcTIP64[] = "mozc_tip64.dll";
-inline constexpr char kMozcTIP64X[] = "mozc_tip64x.dll";
-inline constexpr char kMozcBroker[] = "mozc_broker.exe";
-inline constexpr char kMozcTool[] = "mozc_tool.exe";
-inline constexpr char kMozcRenderer[] = "mozc_renderer.exe";
-inline constexpr char kMozcCacheServiceExeName[] = "mozc_cache_service.exe";
-inline constexpr wchar_t kMozcCacheServiceName[] = L"MozcCacheService";
+inline constexpr char kEventPathPrefix[] = "Local\\Kombu.event.";
+inline constexpr char kMutexPathPrefix[] = "Local\\Kombu.mutex.";
+inline constexpr char kMozcServerName[] = "kombu_server.exe";
+inline constexpr char kIMEFile[] = "kombu_ja.ime";
+inline constexpr char kMozcTIP32[] = "kombu_tip32.dll";
+inline constexpr char kMozcTIP64[] = "kombu_tip64.dll";
+inline constexpr char kMozcTIP64X[] = "kombu_tip64x.dll";
+inline constexpr char kMozcBroker[] = "kombu_broker.exe";
+inline constexpr char kMozcTool[] = "kombu_tool.exe";
+inline constexpr char kMozcRenderer[] = "kombu_renderer.exe";
+inline constexpr char kMozcCacheServiceExeName[] = "kombu_cache_service.exe";
+inline constexpr wchar_t kMozcCacheServiceName[] = L"KombuCacheService";
 inline constexpr wchar_t kMessageReceiverMessageName[] =
-    L"mozc.renderer.message";
-inline constexpr wchar_t kMessageReceiverClassName[] = L"mozc.renderer.window";
-inline constexpr wchar_t kCandidateWindowClassName[] = L"MozcCandidateWindow";
+    L"kombu.renderer.message";
+inline constexpr wchar_t kMessageReceiverClassName[] = L"kombu.renderer.window";
+inline constexpr wchar_t kCandidateWindowClassName[] = L"KombuCandidateWindow";
 inline constexpr wchar_t kCompositionWindowClassName[] =
-    L"MozcCompositionWindow";
-inline constexpr wchar_t kIndicatorWindowClassName[] = L"MozcIndicatorWindow";
-inline constexpr wchar_t kInfolistWindowClassName[] = L"MozcInfolistWindow";
-inline constexpr wchar_t kIMEUIWndClassName[] = L"MozcUIWindow";
-inline constexpr char kIPCPrefix[] = "\\\\.\\pipe\\mozc.";
-inline constexpr wchar_t kCandidateUIDescription[] = L"MozcCandidateUI";
-inline constexpr wchar_t kConfigurationDisplayname[] = L"Mozc Configuration";
-inline constexpr wchar_t kMozcRegKey[] = L"Software\\Mozc Project\\Mozc";
+    L"KombuCompositionWindow";
+inline constexpr wchar_t kIndicatorWindowClassName[] = L"KombuIndicatorWindow";
+inline constexpr wchar_t kInfolistWindowClassName[] = L"KombuInfolistWindow";
+inline constexpr wchar_t kIMEUIWndClassName[] = L"KombuUIWindow";
+inline constexpr char kIPCPrefix[] = "\\\\.\\pipe\\kombu.";
+inline constexpr wchar_t kCandidateUIDescription[] = L"KombuCandidateUI";
+inline constexpr wchar_t kConfigurationDisplayname[] = L"Kombu Configuration";
+inline constexpr wchar_t kMozcRegKey[] = L"Software\\Kombu Project\\Kombu";
 inline constexpr wchar_t kElevatedProcessDisabledKey[] =
-    L"Software\\Policies\\Mozc Project\\Mozc\\Preferences";
+    L"Software\\Policies\\Kombu Project\\Kombu\\Preferences";
 #endif  // GOOGLE_JAPANESE_INPUT_BUILD
 #elif defined(__APPLE__)
 inline constexpr char kMozcServerName[] = kProductPrefix "Converter.app";

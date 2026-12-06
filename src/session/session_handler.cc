@@ -136,7 +136,14 @@ SessionHandler::SessionHandler(std::unique_ptr<EngineInterface> engine)
   last_cleanup_time_ = absl::InfinitePast();
   last_create_session_time_ = absl::InfinitePast();
   table_manager_ = std::make_unique<composer::TableManager>();
-  request_ = std::make_shared<commands::Request>();
+  {
+    // Show candidates right after a commit, like smartphone keyboards.
+    auto request = std::make_shared<commands::Request>();
+    request->set_zero_query_suggestion(true);
+    // Smartphone-style prediction (history first, from the first kana).
+    request->set_mixed_conversion(true);
+    request_ = std::move(request);
+  }
   config_ = config::ConfigHandler::GetSharedConfig();
   key_map_manager_ = std::make_shared<keymap::KeyMapManager>(*config_);
   // Mobile builds currently allow all reload paths by default, whereas
@@ -313,8 +320,11 @@ bool SessionHandler::SetRequest(commands::Command* command) {
     LOG(WARNING) << "request is empty";
     return false;
   }
-  auto request =
-      std::make_unique<const commands::Request>(command->input().request());
+  auto mutable_request =
+      std::make_unique<commands::Request>(command->input().request());
+  mutable_request->set_zero_query_suggestion(true);
+  mutable_request->set_mixed_conversion(true);
+  std::unique_ptr<const commands::Request> request = std::move(mutable_request);
   UpdateSessions(std::move(request));
   return true;
 }

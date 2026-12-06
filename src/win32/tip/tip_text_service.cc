@@ -150,7 +150,7 @@ constexpr GUID kTipFunctionProvider = {
 
 constexpr char kHelpUrl[] = "https://github.com/google/mozc";
 constexpr wchar_t kTaskWindowClassName[] =
-    L"Mozc Immersive Task Message Window";
+    L"Kombu Immersive Task Message Window";
 
 // {F16B7D92-84B0-4AC6-A35B-06EA77180A18}
 constexpr GUID kTipPreservedKey_Kanji = {
@@ -451,6 +451,10 @@ class TipTextServiceImpl
       return S_OK;
     }
 
+    // Kombu: drop candidates shown after a commit so that they do not stay
+    // on the screen after switching to another input method.
+    DismissZeroQuerySuggestions();
+
     // Stop advising the ITfThreadFocusSink events.
     UninitThreadFocusSink();
 
@@ -714,6 +718,7 @@ class TipTextServiceImpl
   STDMETHODIMP OnSetFocus(ITfDocumentMgr* focused,
                           ITfDocumentMgr* previous) override {
     GetThreadContext()->IncrementFocusRevision();
+    DismissZeroQuerySuggestions();
     OnDocumentMgrChanged(focused);
     return S_OK;
   }
@@ -755,6 +760,7 @@ class TipTextServiceImpl
   }
   STDMETHODIMP OnKillThreadFocus() override {
     // See the comment in OnSetThreadFocus().
+    DismissZeroQuerySuggestions();
     TipUiHandler::OnFocusChange(this, nullptr);
     return S_OK;
   }
@@ -1009,9 +1015,28 @@ class TipTextServiceImpl
       RETURN_IF_FAILED_HRESULT(document_mgr->GetTop(&context));
       EnsurePrivateContextExists(context.get());
     }
+    // Kombu: "always Japanese" turns the IME on whenever a document gets
+    // focus. English is still available with Shift+Alt.
+    if (document_mgr != nullptr && KombuAlwaysJapanese() &&
+        !TipStatus::IsOpen(thread_mgr_.get())) {
+      TipStatus::SetIMEOpen(thread_mgr_.get(), client_id_, true);
+    }
     TipUiHandler::OnDocumentMgrChanged(this, document_mgr);
     TipEditSession::OnSetFocusAsync(this, document_mgr);
     return S_OK;
+  }
+
+  // HKCU\Software\Kombu Project\Kombu\AlwaysJapanese (DWORD). On when
+  // missing.
+  static bool KombuAlwaysJapanese() {
+    DWORD value = 1;
+    DWORD size = sizeof(value);
+    if (::RegGetValueW(HKEY_CURRENT_USER, kMozcRegKey, L"AlwaysJapanese",
+                       RRF_RT_REG_DWORD, nullptr, &value,
+                       &size) != ERROR_SUCCESS) {
+      return true;
+    }
+    return value != 0;
   }
 
   void EnsurePrivateContextExists(ITfContext* context) {
@@ -1067,6 +1092,32 @@ class TipTextServiceImpl
   }
 
   void UninitPrivateContexts() { private_context_map_.clear(); }
+
+  // Candidates shown right after a commit (zero query suggestion) have no
+  // composition, so nothing closes them when the focus moves away. Drop them
+  // so that they do not come back when the focus returns.
+  void DismissZeroQuerySuggestions() {
+    for (auto& [context, wrapper] : private_context_map_) {
+      TipPrivateContext* private_context = wrapper->get();
+      const commands::Output& last_output = private_context->last_output();
+      if (last_output.has_preedit()) {
+        continue;
+      }
+      if (!last_output.has_candidate_window() &&
+          !last_output.has_all_candidate_words()) {
+        continue;
+      }
+      private_context->mutable_last_output()->Clear();
+      client::ClientInterface* client = private_context->GetClient();
+      if (client == nullptr) {
+        continue;
+      }
+      commands::SessionCommand command;
+      command.set_type(commands::SessionCommand::REVERT);
+      commands::Output output;
+      client->SendCommand(command, &output);
+    }
+  }
 
   TipPrivateContext* GetFocusedPrivateContext() {
     wil::com_ptr_nothrow<ITfDocumentMgr> focused_document;
