@@ -35,8 +35,11 @@ Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 Expand-Archive (Join-Path $cache "llama-$llama-cpu.zip") $tmp
 Expand-Archive (Join-Path $cache "llama-$llama-vulkan.zip") $tmp -Force
 Remove-Item "$ai\llama\*" -Force -ErrorAction SilentlyContinue
+$unused = 'ggml-rpc.dll'  # and the *-impl.dll of tools other than the server
 Get-ChildItem $tmp -File | Where-Object {
-  $_.Name -like '*.dll' -or $_.Name -eq 'llama-server.exe' -or $_.Name -like 'LICENSE*'
+  ($_.Name -like '*.dll' -and $_.Name -ne $unused -and
+   ($_.Name -notlike '*-impl.dll' -or $_.Name -eq 'llama-server-impl.dll')) -or
+  $_.Name -eq 'llama-server.exe' -or $_.Name -like 'LICENSE*'
 } | Copy-Item -Destination "$ai\llama"
 Remove-Item $tmp -Recurse -Force
 
