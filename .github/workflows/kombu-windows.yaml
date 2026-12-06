@@ -1,0 +1,89 @@
+name: Kombu IME for Windows
+# Builds the whole installer from source: Mozc (Bazel), the Rust programs,
+# llama-server, and the MSI with the models. See README.md.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VULKAN_VERSION: 1.4.357.0
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 240
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+
+      - name: Restore Mozc dependency cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: src/third_party_cache
+          key: update_deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/build_tools/update_deps.py') }}
+
+      - name: Restore model cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: out/downloads
+          key: models-${{ hashFiles('kombu/tools/fetch-models.ps1') }}
+
+      # update_deps.py needs Python 3.14+ to use the smaller Zstandard archives.
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Install Mozc dependencies (no Qt)
+        shell: pwsh
+        working-directory: .\src
+        run: python build_tools/update_deps.py --noqt
+
+      - name: Install Vulkan SDK
+        shell: pwsh
+        run: |
+          curl.exe -sL -o "$env:RUNNER_TEMP\VulkanSDK.exe" "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          & "$env:RUNNER_TEMP\VulkanSDK.exe" --accept-licenses --default-answer --confirm-command install
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_VERSION"
+
+      - name: Download models
+        shell: pwsh
+        run: .\kombu\tools\fetch-models.ps1
+
+      - name: Build llama-server
+        shell: pwsh
+        run: .\kombu\tools\build-llama.ps1
+
+      - name: Build Kombu
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ""
+        run: sh kombu/tools/stage-update.sh
+
+      - name: Build installer
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ""
+        run: sh kombu/tools/build-msi.sh
+
+      - name: Upload installer
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: Kombu64.msi
+          path: out/Kombu64.msi
+          if-no-files-found: error
+          compression-level: 0

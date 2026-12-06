@@ -48,7 +48,7 @@ $bat = Join-Path $build 'kombu-build.cmd'
 @(
   '@echo off',
   "call `"$vcvars`" >nul || exit /b 1",
-  "set `"PATH=$llvm;%PATH%`"",
+  "set `"PATH=$llvm;$(Join-Path $repo 'src\third_party\ninja');%PATH%`"",
   "cmake -S `"$src`" -B `"$build`" $options || exit /b 1",
   "cmake --build `"$build`" --config Release || exit /b 1"
 ) | Set-Content -Encoding ascii $bat
