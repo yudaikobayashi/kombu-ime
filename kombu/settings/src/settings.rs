@@ -433,8 +433,8 @@ impl App {
         let ja = self.ja();
         let t = |s| i18n::t(ja, s);
         style::heading(ui, "Kombu IME");
-        // Not released yet: 0.0.0, build 0.
-        ui.label(format!("{} {} (0)", t("Version"), env!("CARGO_PKG_VERSION")));
+        // From kombu/VERSION (see build.rs).
+        ui.label(format!("{} {} ({})", t("Version"), env!("KOMBU_VERSION"), env!("KOMBU_BUILD")));
         ui.add_space(8.0);
         style::heading(ui, t("Licenses"));
         let gray = egui::Color32::from_gray(100);
