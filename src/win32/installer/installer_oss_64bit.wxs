@@ -100,6 +100,8 @@
     <!-- Check if the user have the administrative privileges. -->
     <Launch Condition="Privileged" Message="Kombu IME をインストールするには管理者権限が必要です。" />
     <Media Id="1" Cabinet="Kombu.cab" EmbedCab="yes" CompressionLevel="high" />
+    <!-- Kombu: the models barely compress, so they are stored as they are. -->
+    <Media Id="2" Cabinet="KombuModels.cab" EmbedCab="yes" CompressionLevel="none" />
 
     <?if $(var.MozcTIP64ArmPath) == "" and $(var.MozcTIP64XPath) == "" and $(var.MozcUniversalInstaller) == "" ?>
       <!--
@@ -344,7 +346,12 @@
       <Files Include="$(var.KombuExtraDir)/ai/llama/**" />
     </ComponentGroup>
     <ComponentGroup Id="KombuAiModels" Directory="KombuAiModelsDir">
-      <Files Include="$(var.KombuExtraDir)/ai/models/**" />
+      <Component Id="KombuModelZenz">
+        <File Id="zenz.gguf" Name="zenz-v3.2-small-Q5_K_M.gguf" DiskId="2" Source="$(var.KombuExtraDir)/ai/models/zenz-v3.2-small-Q5_K_M.gguf" />
+      </Component>
+      <Component Id="KombuModelSarashina">
+        <File Id="sarashina.gguf" Name="sarashina2.2-0.5b.Q4_K_M.gguf" DiskId="2" Source="$(var.KombuExtraDir)/ai/models/sarashina2.2-0.5b.Q4_K_M.gguf" />
+      </Component>
     </ComponentGroup>
 
     <!-- Kombu: start the AI launcher at logon. -->

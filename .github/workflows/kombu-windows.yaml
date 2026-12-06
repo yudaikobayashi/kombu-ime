@@ -17,6 +17,8 @@ concurrency:
 
 env:
   VULKAN_VERSION: 1.4.357.0
+  # Used by kombu/tools/bazel-env.sh; the folder is kept between runs (below).
+  KOMBU_BAZEL_FLAGS: --disk_cache=C:/kombu-bazel-cache --experimental_disk_cache_gc_max_size=3G
 
 jobs:
   build:
@@ -64,9 +66,26 @@ jobs:
         shell: pwsh
         run: .\kombu\tools\fetch-models.ps1
 
+      # llama-server changes only with build-llama.ps1 (it pins the version).
+      - name: Restore llama-server
+        id: llama
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: out/ai/llama
+          key: llama-${{ hashFiles('kombu/tools/build-llama.ps1') }}
+
       - name: Build llama-server
+        if: steps.llama.outputs.cache-hit != 'true'
         shell: pwsh
         run: .\kombu\tools\build-llama.ps1
+
+      # Bazel's results from earlier runs: only what changed is rebuilt.
+      - name: Restore Bazel cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: C:/kombu-bazel-cache
+          key: bazel-${{ github.sha }}
+          restore-keys: bazel-
 
       - name: Build Kombu
         shell: bash
