@@ -65,4 +65,14 @@ Get-ChildItem $bin -File | Where-Object {
   $_.Name -eq 'llama-server.exe'
 } | Copy-Item -Destination $Out
 Copy-Item (Join-Path $src 'LICENSE') (Join-Path $Out 'LICENSE-llama.cpp')
+# The C++ runtime next to the server: a new PC may not have the Visual C++
+# Redistributable, and the copies in the install folder are not on this
+# folder's DLL search path.
+$vc = Split-Path (Split-Path (Split-Path $vcvars))  # the VC folder
+$crt = Get-ChildItem "$vc\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
+  Sort-Object FullName | Select-Object -Last 1
+if (-not $crt) { throw "Visual C++ runtime not found under $vc\Redist" }
+foreach ($n in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+  Copy-Item (Join-Path $crt.FullName $n) $Out
+}
 Get-ChildItem $Out | Select-Object Name, Length
