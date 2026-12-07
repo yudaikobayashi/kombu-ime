@@ -119,7 +119,65 @@ void SetMetaData(Config* config) {
   general_config->set_platform(SystemUtil::GetOSVersionString());
 }
 
+// Kombu: keeps only the settings that Kombu's settings window shows (and
+// Mozc's metadata); everything else is reset to Mozc's default. A value that
+// cannot be changed on screen (left by an old version, or by Mozc's own
+// dialog) never takes effect. Update this when the settings window changes.
+void KeepKombuSettings(Config* config) {
+  Config out = CreateDefaultConfig();
+  *out.mutable_general_config() = config->general_config();
+
+#define KOMBU_KEEP(field)             \
+  if (config->has_##field()) {        \
+    out.set_##field(config->field()); \
+  }
+  KOMBU_KEEP(preedit_method);
+  KOMBU_KEEP(punctuation_method);
+  KOMBU_KEEP(symbol_method);
+  KOMBU_KEEP(space_character_form);
+  KOMBU_KEEP(suggestions_size);
+  KOMBU_KEEP(use_history_suggest);
+  KOMBU_KEEP(use_dictionary_suggest);
+  KOMBU_KEEP(kombu_use_language_model);
+  KOMBU_KEEP(kombu_use_context);
+  KOMBU_KEEP(kombu_suggest_from_first_char);
+  KOMBU_KEEP(kombu_ui_language);
+#undef KOMBU_KEEP
+
+  // Key style: only the ones on screen.
+  if (config->session_keymap() == Config::ATOK ||
+      config->session_keymap() == Config::MSIME ||
+      config->session_keymap() == Config::KOTOERI) {
+    out.set_session_keymap(config->session_keymap());
+  }
+  for (int keymap : config->overlay_keymaps()) {
+    if (keymap == Config::OVERLAY_HENKAN_MUHENKAN_TO_IME_ON_OFF) {
+      out.add_overlay_keymaps(Config::OVERLAY_HENKAN_MUHENKAN_TO_IME_ON_OFF);
+      break;
+    }
+  }
+
+  // Character width: the screen sets letters, digits and symbols together.
+  // The other groups ("ア", "。、", "・「」") stay at the default.
+  for (Config::CharacterFormRule& rule : *out.mutable_character_form_rules()) {
+    const std::string& group = rule.group();
+    if (group == "ア" || group == "。、" || group == "・「」") {
+      continue;
+    }
+    for (const Config::CharacterFormRule& old :
+         config->character_form_rules()) {
+      if (old.group() == group) {
+        rule.set_preedit_character_form(old.preedit_character_form());
+        break;
+      }
+    }
+  }
+
+  *config = std::move(out);
+}
+
 void NormalizeConfig(Config* config) {
+  KeepKombuSettings(config);
 #ifdef NDEBUG
   // Delete the optional field from the config.
   config->clear_verbose_level();
