@@ -2,9 +2,9 @@ name: Kombu IME for Windows
 # Builds the whole installer from source: Mozc (Bazel), the Rust programs,
 # llama-server, and the MSI with the models. See README.md.
 
+# Only for releases (tags) and when run by hand; day-to-day builds are local.
 on:
   push:
-    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
