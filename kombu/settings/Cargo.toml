@@ -6,7 +6,7 @@ edition = "2024"
 
 [dependencies]
 arboard = "3.7.0"
-eframe = "0.38.0"
+eframe = { version = "0.38.0", features = ["glow"] }
 encoding_rs = "0.8.44"
 prost = "0.14.6"
 rfd = "0.18.0"

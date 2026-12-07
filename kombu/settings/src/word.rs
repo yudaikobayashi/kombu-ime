@@ -197,6 +197,7 @@ pub fn run() -> eframe::Result {
     let title = i18n::t(i18n::is_japanese(config.as_ref()), "Add Word");
     let options = eframe::NativeOptions {
         viewport: style::viewport(title, [460.0, 290.0]),
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native("Kombu IME Add Word", options, Box::new(move |cc| Ok(Box::new(App::new(cc, word, reading)))))

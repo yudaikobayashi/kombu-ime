@@ -641,6 +641,7 @@ impl eframe::App for App {
 pub fn run(page: Page) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: style::viewport("Kombu IME", [780.0, 480.0]),
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native("Kombu IME Settings", options, Box::new(move |cc| Ok(Box::new(App::new(cc, page)))))
