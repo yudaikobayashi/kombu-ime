@@ -41,6 +41,8 @@
 #include "renderer/win32/win32_server.h"
 
 int main(int argc, char* argv[]) {
+  // Kombu: above normal, as the server (see mozc_server_main.cc).
+  ::SetPriorityClass(::GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
   mozc::renderer::InitMozcRenderer(argv[0], &argc, &argv);
 
   mozc::ScopedCOMInitializer com_initializer;

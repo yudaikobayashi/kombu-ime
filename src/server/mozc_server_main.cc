@@ -28,11 +28,19 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #ifdef _WIN32
+#include <windows.h>
+
 #include "base/win32/winmain.h"
 #endif  // _WIN32
 #include "server/mozc_server.h"
 
 int main(int argc, char* argv[]) {
+#ifdef _WIN32
+  // Kombu: the server runs outside the app being typed in, so Windows does
+  // not give it the foreground boost. Above normal keeps typing responsive
+  // while other programs use the CPU; the work per key is short.
+  ::SetPriorityClass(::GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+#endif  // _WIN32
   mozc::server::InitMozcAndMozcServer(argv[0], &argc, &argv, false);
 
   const int return_value = mozc::server::MozcServer::Run();
