@@ -528,6 +528,7 @@ impl App {
                 }
             }
             dict::save(&self.dicts)?;
+            self.dict_dirty = false;
         }
         reg::set_always_japanese(self.always_ja)?;
         reg::set_string("AiModel", &self.ai_model)?;
@@ -555,7 +556,13 @@ impl eframe::App for App {
         egui::Panel::bottom("buttons")
             .frame(egui::Frame::new().fill(egui::Color32::WHITE).inner_margin(12.0))
             .show(ui, |ui| {
+                // Right to left: OK, Cancel, Apply as in Windows dialogs.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if style::secondary(ui, t("Apply")) {
+                        if let Err(e) = self.save() {
+                            self.error = Some(e);
+                        }
+                    }
                     if style::secondary(ui, t("Cancel")) {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
