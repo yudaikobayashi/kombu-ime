@@ -63,6 +63,54 @@ fn model_running() -> bool {
 
 const LABEL_W: f32 = 200.0;
 
+// Character form rules, as in Mozc's default config (config_handler.cc).
+const FORM_GROUPS: [&str; 13] = [
+    "ア", "A", "0", "(){}[]", ".,", "。、", "・「」", "\"'", ":;", "#%&@$^_|`\\", "~",
+    "<>=+-/*", "?!",
+];
+// Letters, digits and symbols: switched together with the space width.
+const WIDTH_GROUPS: [&str; 10] = ["A", "0", "(){}[]", ".,", "\"'", ":;", "#%&@$^_|`\\", "~", "<>=+-/*", "?!"];
+
+fn half_width(c: &Config) -> bool {
+    use crate::proto::config::config::CharacterForm;
+    let half = CharacterForm::HalfWidth as i32;
+    WIDTH_GROUPS.iter().all(|g| {
+        c.character_form_rules
+            .iter()
+            .any(|r| r.group.as_deref() == Some(*g) && r.preedit_character_form == Some(half))
+    })
+}
+
+fn set_half_width(c: &mut Config, half: bool) {
+    use crate::proto::config::config::{CharacterForm, CharacterFormRule};
+    let (full, last) = (CharacterForm::FullWidth as i32, CharacterForm::LastForm as i32);
+    if c.character_form_rules.is_empty() {
+        // Without rules Mozc converts nothing, so start from its defaults.
+        c.character_form_rules = FORM_GROUPS
+            .iter()
+            .map(|g| {
+                let conv = if matches!(*g, "ア" | "。、" | "・「」") { full } else { last };
+                CharacterFormRule {
+                    group: Some(g.to_string()),
+                    preedit_character_form: Some(full),
+                    conversion_character_form: Some(conv),
+                }
+            })
+            .collect();
+    }
+    let form = if half { CharacterForm::HalfWidth as i32 } else { full };
+    for g in WIDTH_GROUPS {
+        match c.character_form_rules.iter_mut().find(|r| r.group.as_deref() == Some(g)) {
+            Some(r) => r.preedit_character_form = Some(form),
+            None => c.character_form_rules.push(CharacterFormRule {
+                group: Some(g.to_string()),
+                preedit_character_form: Some(form),
+                conversion_character_form: Some(last),
+            }),
+        }
+    }
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, page: Page) -> Self {
         style::setup(&cc.egui_ctx);
@@ -122,13 +170,15 @@ impl App {
                 &[(0, "「」・"), (1, "[]／"), (2, "「」／"), (3, "[]・")],
             );
         });
-        style::row(ui, LABEL_W, t("Space"), |ui| {
-            style::opt_enum(
-                ui,
-                "space",
-                &mut c.space_character_form,
-                &[(0, t("Follow input mode")), (1, t("Full width")), (2, t("Half width"))],
-            );
+        // One switch for letters, digits, symbols and space: follow the input mode, or always
+        // half width (space_character_form 0 = input mode, 2 = half width).
+        style::row(ui, LABEL_W, t("Letter, symbol and space width"), |ui| {
+            let mut v = half_width(c) as i32;
+            let items = [(0, t("Follow input mode")), (1, t("Half width"))];
+            if style::choice(ui, "symbol_width", 200.0, &mut v, &items) {
+                set_half_width(c, v == 1);
+                c.space_character_form = Some(if v == 1 { 2 } else { 0 });
+            }
         });
         ui.add_space(12.0);
         style::heading(ui, t("Display"));
