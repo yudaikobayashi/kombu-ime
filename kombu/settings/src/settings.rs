@@ -180,7 +180,7 @@ impl App {
                 c.space_character_form = Some(if v == 1 { 2 } else { 0 });
             }
         });
-        style::opt_bool(ui, &mut c.use_auto_conversion, false, t("Convert when typing 。、？！"));
+        style::opt_bool(ui, &mut c.use_auto_conversion, false, t("Convert at punctuation"));
         ui.add_space(12.0);
         style::heading(ui, t("Display"));
         style::row(ui, LABEL_W, t("Language"), |ui| {

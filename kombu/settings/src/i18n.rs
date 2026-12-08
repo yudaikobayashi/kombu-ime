@@ -37,7 +37,7 @@ pub fn t(ja: bool, en: &'static str) -> &'static str {
         "Input" => "入力",
         "Input method" => "入力方式",
         "Always start in Japanese" => "常に日本語で始める",
-        "Convert when typing 。、？！" => "。、？！で変換する",
+        "Convert at punctuation" => "句読点で変換する",
         "Romaji" => "ローマ字",
         "Kana" => "かな",
         "Punctuation" => "句読点",
