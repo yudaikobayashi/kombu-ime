@@ -99,8 +99,7 @@ Config CreateDefaultConfig() {
   AddCharacterFormRule("<>=+-/*", kFullWidth, kLastForm, &config);
   AddCharacterFormRule("?!", kFullWidth, kLastForm, &config);
 
-  // Kombu: convert when 。、？！ is typed.
-  config.set_use_auto_conversion(true);
+  // Kombu: 。、？！ convert when auto conversion is turned on (off by default).
   config.set_auto_conversion_key(
       Config::AUTO_CONVERSION_KUTEN | Config::AUTO_CONVERSION_TOUTEN |
       Config::AUTO_CONVERSION_QUESTION_MARK |
