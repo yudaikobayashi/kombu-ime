@@ -99,6 +99,13 @@ Config CreateDefaultConfig() {
   AddCharacterFormRule("<>=+-/*", kFullWidth, kLastForm, &config);
   AddCharacterFormRule("?!", kFullWidth, kLastForm, &config);
 
+  // Kombu: convert when 。、？！ is typed.
+  config.set_use_auto_conversion(true);
+  config.set_auto_conversion_key(
+      Config::AUTO_CONVERSION_KUTEN | Config::AUTO_CONVERSION_TOUTEN |
+      Config::AUTO_CONVERSION_QUESTION_MARK |
+      Config::AUTO_CONVERSION_EXCLAMATION_MARK);
+
   if constexpr (port::IsChannelDev() && port::IsAndroid()) {
     config.mutable_general_config()->set_upload_usage_stats(true);
   }
