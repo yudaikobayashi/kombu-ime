@@ -99,6 +99,12 @@ Config CreateDefaultConfig() {
   AddCharacterFormRule("<>=+-/*", kFullWidth, kLastForm, &config);
   AddCharacterFormRule("?!", kFullWidth, kLastForm, &config);
 
+  // Kombu: 。、？！ convert when auto conversion is turned on (off by default).
+  config.set_auto_conversion_key(
+      Config::AUTO_CONVERSION_KUTEN | Config::AUTO_CONVERSION_TOUTEN |
+      Config::AUTO_CONVERSION_QUESTION_MARK |
+      Config::AUTO_CONVERSION_EXCLAMATION_MARK);
+
   if constexpr (port::IsChannelDev() && port::IsAndroid()) {
     config.mutable_general_config()->set_upload_usage_stats(true);
   }
@@ -138,6 +144,7 @@ void KeepKombuSettings(Config* config) {
   KOMBU_KEEP(suggestions_size);
   KOMBU_KEEP(use_history_suggest);
   KOMBU_KEEP(use_dictionary_suggest);
+  KOMBU_KEEP(use_auto_conversion);
   KOMBU_KEEP(kombu_use_language_model);
   KOMBU_KEEP(kombu_use_context);
   KOMBU_KEEP(kombu_suggest_from_first_char);
