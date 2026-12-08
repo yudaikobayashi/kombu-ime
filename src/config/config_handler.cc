@@ -145,6 +145,7 @@ void KeepKombuSettings(Config* config) {
   KOMBU_KEEP(suggestions_size);
   KOMBU_KEEP(use_history_suggest);
   KOMBU_KEEP(use_dictionary_suggest);
+  KOMBU_KEEP(use_auto_conversion);
   KOMBU_KEEP(kombu_use_language_model);
   KOMBU_KEEP(kombu_use_context);
   KOMBU_KEEP(kombu_suggest_from_first_char);
