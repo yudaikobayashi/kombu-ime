@@ -42,13 +42,16 @@ try {
     Set-ItemProperty -Path $key -Name '(default)' -Value $target
     Write-Log "registered $target"
     if ($name -eq 'kombu_tip32.dll') {
-      # The keyboard list takes its name and icon from the 32-bit DLL.
+      # The keyboard list takes its name and icon from the 32-bit DLL. Point it
+      # at the installed DLL, which is never deleted: the taskbar keeps the path
+      # it read, and loses the icon when that file is removed.
+      $fixed = Join-Path $dir 'kombu_tip32.dll'
       foreach ($p in Get-ChildItem "HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid\LanguageProfile\*\*") {
         Set-ItemProperty $p.PSPath -Name 'Description' -Value 'Kombu IME'
-        Set-ItemProperty $p.PSPath -Name 'Display Description' -Value "@$target,-202"
-        Set-ItemProperty $p.PSPath -Name 'IconFile' -Value $target
+        Set-ItemProperty $p.PSPath -Name 'Display Description' -Value "@$fixed,-202"
+        Set-ItemProperty $p.PSPath -Name 'IconFile' -Value $fixed
       }
-      Write-Log 'keyboard list name and icon point to the new DLL'
+      Write-Log 'keyboard list name and icon point to the installed DLL'
     }
   }
 
