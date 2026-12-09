@@ -122,7 +122,7 @@ Rewriter::Rewriter(const engine::Modules& modules) {
   }
   // Reorders candidates with a local LLM (zenz). Placed after the user
   // history so that the surrounding context can override the history.
-  AddRewriter(std::make_unique<AiRewriter>());
+  AddRewriter(std::make_unique<AiRewriter>(&dictionary));
 
   AddRewriter(std::make_unique<VariantsRewriter>(pos_matcher));
   AddRewriter(std::make_unique<ZipcodeRewriter>(pos_matcher));

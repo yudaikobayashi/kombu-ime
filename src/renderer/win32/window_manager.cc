@@ -181,6 +181,8 @@ void WindowManager::UpdateLayout(const commands::RendererCommand& command) {
     indicator_window_->Hide();
   } else if (app_info.has_indicator_info()) {
     indicator_window_->OnUpdate(command, layout_manager_.get());
+  } else {
+    indicator_window_->HideKombuMark();
   }
 
   if (!output.has_candidate_window()) {
@@ -246,12 +248,6 @@ void WindowManager::UpdateLayout(const commands::RendererCommand& command) {
   cascading_window_->UpdateDpi(target_dpi);
   infolist_window_->UpdateDpi(target_dpi);
 
-  if (candidate_changed &&
-      (candidate_window.display_type() == commands::MAIN)) {
-    main_window_->UpdateLayout(candidate_window);
-  }
-  const Size main_window_size = main_window_->GetLayoutSize();
-
   // Obtain the monitor's working area
   Rect working_area;
   {
@@ -261,6 +257,24 @@ void WindowManager::UpdateLayout(const commands::RendererCommand& command) {
       working_area = Rect(area.left, area.top, area.Width(), area.Height());
     }
   }
+
+  const bool vertical_writing = (LayoutManager::GetWritingDirection(app_info) ==
+                                 LayoutManager::VERTICAL_WRITING);
+  const CRect input_rect(candidate_layout.exclude_region());
+  // Kombu: the list goes below the input; when it is too tall for the room
+  // there, it continues in more columns (without the footer). Only when not
+  // even one row fits, it goes above as before.
+  int room_below = 0;
+  if (!vertical_writing && working_area.Height() > 0) {
+    room_below = working_area.Bottom() - input_rect.bottom;
+    if (room_below < static_cast<int>(24 * target_dpi / 96)) room_below = 0;
+  }
+  main_window_->set_max_height(room_below);
+  if (candidate_changed &&
+      (candidate_window.display_type() == commands::MAIN)) {
+    main_window_->UpdateLayout(candidate_window);
+  }
+  const Size main_window_size = main_window_->GetLayoutSize();
 
   // We prefer the left position of candidate strings is aligned to
   // that of preedit.
@@ -289,6 +303,16 @@ void WindowManager::UpdateLayout(const commands::RendererCommand& command) {
         WindowUtil::GetWindowRectForMainWindowFromTargetPointAndPreedit(
             new_target_point, preedit_rect, main_window_size,
             main_window_zero_point, working_area, vertical);
+  }
+
+  // Kombu: the list below the input when it fits there.
+  if (room_below > 0 && main_window_size.height <= room_below) {
+    const int width = main_window_size.width;
+    int left = target_point.x - main_window_zero_point.x;
+    left = std::min<int>(left, working_area.Right() - width);
+    left = std::max<int>(left, working_area.Left());
+    main_window_rect =
+        Rect(left, input_rect.bottom, width, main_window_size.height);
   }
 
   const DWORD set_windows_pos_flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;

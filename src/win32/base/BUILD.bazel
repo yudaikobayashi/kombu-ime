@@ -50,6 +50,7 @@ mozc_cc_library(
     tags = MOZC_TAGS.WIN_ONLY,
     target_compatible_with = ["@platforms//os:windows"],
     deps = [
+        "//base:const",
         "//base:system_util",
         "//config:config_handler",
         "//protocol:config_cc_proto",

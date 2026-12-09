@@ -42,6 +42,7 @@
 #include "protocol/commands.pb.h"
 #include "protocol/renderer_command.pb.h"
 #include "win32/base/input_state.h"
+#include "win32/base/config_snapshot.h"
 #include "win32/tip/tip_input_mode_manager.h"
 #include "win32/tip/tip_private_context.h"
 #include "win32/tip/tip_text_service.h"
@@ -128,10 +129,11 @@ HRESULT TipUiElementManager::OnUpdate(TipTextService* text_service,
         break;
     }
   }
-  if (private_context->input_behavior().use_mode_indicator &&
-      text_service->GetThreadContext()
-          ->GetInputModeManager()
-          ->IsIndicatorVisible()) {
+  if (ConfigSnapshot::GetKombuModeIndicator() != 0 ||
+      (private_context->input_behavior().use_mode_indicator &&
+       text_service->GetThreadContext()
+           ->GetInputModeManager()
+           ->IsIndicatorVisible())) {
     existence_bits |= kIndicatorWindow;
   }
 

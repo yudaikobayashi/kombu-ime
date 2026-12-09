@@ -141,6 +141,7 @@ mozc_cc_library(
         "//renderer:table_layout",
         "@com_google_absl//absl/log",
         "@com_google_absl//absl/log:check",
+        "@com_google_absl//absl/strings",
         "@com_microsoft_wil//:wil",
     ],
 )
@@ -170,6 +171,7 @@ mozc_cc_library(
     tags = MOZC_TAGS.WIN_ONLY,
     target_compatible_with = ["@platforms//os:windows"],
     deps = [
+        ":resource_h",
         ":win32_font_util",
         ":win32_image_util",
         ":win32_renderer_util",

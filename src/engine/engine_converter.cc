@@ -176,7 +176,9 @@ bool EngineConverter::Convert(const composer::Composer& composer,
   // If TalkBack is enabled, the candidate list should be always visible to
   // propagate the candidate words to TalkBack. Otherwise, the candidate list
   // is not visible on the first conversion.
-  candidate_list_visible_ = request_->is_a11y_talkback_enabled();
+  // Kombu: show the candidates right away (the suggestions were on screen
+  // until now; hiding them on Space looks like they vanished).
+  candidate_list_visible_ = true;
   UpdateCandidateList();
   InitializeSelectedCandidateIndices();
   return true;
@@ -559,6 +561,15 @@ bool EngineConverter::Suggest(const composer::Composer& composer,
     converter_->CancelConversion(&segments_);
     return false;
   }
+  // Kombu: suggestions use the prediction API (mixed conversion), which has
+  // no size limit. Keep them to the configured number.
+  if (use_prediction_candidate && segments_.conversion_segments_size() == 1) {
+    const size_t limit = std::clamp<int>(config_->suggestions_size(), 1, 9);
+    Segment* segment = segments_.mutable_conversion_segment(0);
+    if (segment->candidates_size() > limit) {
+      segment->erase_candidates(limit, segment->candidates_size() - limit);
+    }
+  }
 
   // Fill incognito candidates if required.
   // The candidates are always from suggestion API
@@ -617,6 +628,19 @@ bool EngineConverter::Predict(const composer::Composer& composer,
   // DCHECK(CheckState(COMPOSITION | SUGGESTION | PREDICTION));
   DCHECK(CheckState(COMPOSITION | SUGGESTION | CONVERSION | PREDICTION));
   ResetResult();
+
+  // Kombu: with suggestions on screen, start selecting among them as they
+  // are. No new query, so the window does not flicker or change.
+  if (CheckState(SUGGESTION) && !IsEmptySegment(previous_suggestions_) &&
+      segments_.conversion_segments_size() == 1) {
+    request_type_ = ConversionRequest::PREDICTION;
+    segment_index_ = 0;
+    state_ = PREDICTION;
+    UpdateCandidateList();
+    candidate_list_visible_ = true;
+    InitializeSelectedCandidateIndices();
+    return true;
+  }
 
   // Initialize the segments and conversion_request for prediction
   ConversionRequest::Options options;
@@ -995,7 +1019,7 @@ bool EngineConverter::DeleteCandidateFromHistory(std::optional<int> id) {
 
 void EngineConverter::SegmentFocusInternal(size_t index) {
   DCHECK(CheckState(PREDICTION | CONVERSION));
-  candidate_list_visible_ = false;
+  candidate_list_visible_ = true;  // Kombu: keep the list on screen.
   if (CheckState(PREDICTION)) {
     return;  // Do nothing.
   }
@@ -1051,7 +1075,7 @@ void EngineConverter::SegmentFocusLeftEdge() { SegmentFocusInternal(0); }
 void EngineConverter::ResizeSegmentWidth(const composer::Composer& composer,
                                          int delta) {
   DCHECK(CheckState(PREDICTION | CONVERSION));
-  candidate_list_visible_ = false;
+  candidate_list_visible_ = true;  // Kombu: keep the list on screen.
   if (CheckState(PREDICTION)) {
     return;  // Do nothing.
   }

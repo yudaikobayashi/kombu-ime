@@ -29,10 +29,13 @@
 
 #include "win32/base/config_snapshot.h"
 
+#include <windows.h>
+
 #include <algorithm>
 #include <cstddef>
 #include <memory>
 
+#include "base/const.h"
 #include "config/config_handler.h"
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
@@ -82,6 +85,20 @@ ConfigSnapshot::Info::Info()
     : use_kana_input(false),
       use_keyboard_to_change_preedit_method(false),
       use_mode_indicator(false) {}
+
+// static
+int ConfigSnapshot::GetKombuModeIndicator() {
+  // HKCU\Software\Kombu Project\Kombu\ModeIndicator (DWORD), written by the
+  // settings window. Off when missing.
+  DWORD value = 0;
+  DWORD size = sizeof(value);
+  if (::RegGetValueW(HKEY_CURRENT_USER, kMozcRegKey, L"ModeIndicator",
+                     RRF_RT_REG_DWORD, nullptr, &value,
+                     &size) != ERROR_SUCCESS) {
+    return 0;
+  }
+  return value <= 2 ? static_cast<int>(value) : 0;
+}
 
 // static
 bool ConfigSnapshot::Get(Info* info) {

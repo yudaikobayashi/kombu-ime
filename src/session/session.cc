@@ -619,6 +619,7 @@ bool Session::SendKeyDirectInputState(commands::Command* command) {
 }
 
 bool Session::SendKeyPrecompositionState(commands::Command* command) {
+  if (MaybeCommitByCtrlNumber(command)) return true;
   keymap::PrecompositionState::Commands key_command;
   const keymap::KeyMapManager* keymap = &context_->GetKeyMapManager();
   const bool result =
@@ -711,6 +712,7 @@ bool Session::SendKeyPrecompositionState(commands::Command* command) {
 }
 
 bool Session::SendKeyCompositionState(commands::Command* command) {
+  if (MaybeCommitByCtrlNumber(command)) return true;
   keymap::CompositionState::Commands key_command;
   const keymap::KeyMapManager* keymap = &context_->GetKeyMapManager();
   const bool result =
@@ -850,6 +852,7 @@ bool Session::SendKeyCompositionState(commands::Command* command) {
 }
 
 bool Session::SendKeyConversionState(commands::Command* command) {
+  if (MaybeCommitByCtrlNumber(command)) return true;
   keymap::ConversionState::Commands key_command;
   const keymap::KeyMapManager* keymap = &context_->GetKeyMapManager();
   const bool result =
@@ -1868,6 +1871,44 @@ bool Session::CommitFirstSuggestion(commands::Command* command) {
 
   Output(command);
   // Copy the previous output for Undo.
+  *context_->mutable_output() = command->output();
+  return true;
+}
+
+bool Session::MaybeCommitByCtrlNumber(commands::Command* command) {
+  const commands::KeyEvent& key = command->input().key();
+  if (!key.has_key_code() || key.key_code() < '1' || key.key_code() > '9' ||
+      !KeyEventUtil::IsCtrl(KeyEventUtil::GetModifiers(key))) {
+    return false;
+  }
+  if (!context_->converter().IsActive()) return false;
+  const char shortcut = static_cast<char>(key.key_code());
+
+  if (context_->state() == ImeContext::CONVERSION) {
+    if (!context_->mutable_converter()->CandidateMoveToShortcut(shortcut)) {
+      return false;
+    }
+    return Commit(command);
+  }
+
+  if (!(context_->state() == ImeContext::COMPOSITION ||
+        context_->state() == ImeContext::PRECOMPOSITION) ||
+      !context_->converter().CheckState(EngineConverterInterface::SUGGESTION)) {
+    return false;
+  }
+  PushUndoContext();
+  size_t committed_key_size = 0;
+  if (!context_->mutable_converter()->CommitSuggestionByIndex(
+          shortcut - '1', context_->composer(), command->input().context(),
+          &committed_key_size)) {
+    return false;
+  }
+  command->mutable_output()->set_consumed(true);
+  SetSessionState(ImeContext::PRECOMPOSITION, context_.get());
+  if (context_->GetRequest().zero_query_suggestion()) {
+    Suggest(command->input());
+  }
+  Output(command);
   *context_->mutable_output() = command->output();
   return true;
 }

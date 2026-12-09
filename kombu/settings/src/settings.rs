@@ -49,6 +49,7 @@ pub struct App {
     naming: Option<Naming>,
     title_ja: Option<bool>,
     always_ja: bool,
+    mode_indicator: i32,
     show_license_text: bool,
     ai_model: String,
     ai_cpu: bool,
@@ -136,6 +137,7 @@ impl App {
             naming: None,
             title_ja: None,
             always_ja: reg::always_japanese(),
+            mode_indicator: reg::get_dword("ModeIndicator", 0) as i32,
             show_license_text: false,
             ai_model: reg::get_string("AiModel"),
             ai_cpu: reg::get_string("AiDevice") == "cpu",
@@ -190,6 +192,10 @@ impl App {
                 &mut c.kombu_ui_language,
                 &[(0, t("Follow Windows")), (1, "日本語"), (2, "English")],
             );
+        });
+        style::row(ui, LABEL_W, t("Input mode indicator"), |ui| {
+            let items = [(0, t("Off")), (1, t("Text")), (2, t("Icon"))];
+            style::choice(ui, "mode_mark", 200.0, &mut self.mode_indicator, &items);
         });
     }
 
@@ -532,6 +538,7 @@ impl App {
             self.dict_dirty = false;
         }
         reg::set_always_japanese(self.always_ja)?;
+        reg::set_dword("ModeIndicator", self.mode_indicator as u32)?;
         reg::set_string("AiModel", &self.ai_model)?;
         reg::set_string("AiDevice", if self.ai_cpu { "cpu" } else { "auto" })?;
         if let Some(c) = &self.config {

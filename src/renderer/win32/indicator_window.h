@@ -52,6 +52,8 @@ class IndicatorWindow {
   void OnUpdate(const commands::RendererCommand& command,
                 LayoutManager* layout_manager);
   void Hide();
+  // Kombu: hides the window if it shows a Kombu mode mark.
+  void HideKombuMark();
 
  private:
   class WindowImpl;

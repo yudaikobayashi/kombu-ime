@@ -47,6 +47,7 @@
 #include "client/client_interface.h"
 #include "protocol/commands.pb.h"
 #include "win32/base/conversion_mode_util.h"
+#include "win32/base/config_snapshot.h"
 #include "win32/base/input_state.h"
 #include "win32/base/string_util.h"
 #include "win32/tip/tip_composition_util.h"
@@ -512,6 +513,10 @@ HRESULT OnEndEditImpl(TipTextService* text_service, ITfContext* context,
     }
     // If the indicator is visible, update UI just in case.
     if (input_mode_manager->IsIndicatorVisible()) {
+      *update_ui = true;
+    }
+    // Kombu: the mode mark follows the cursor.
+    if (ConfigSnapshot::GetKombuModeIndicator() != 0) {
       *update_ui = true;
     }
   }

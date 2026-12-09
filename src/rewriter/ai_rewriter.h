@@ -13,6 +13,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/base/thread_annotations.h"
@@ -21,6 +22,7 @@
 
 #include "absl/strings/string_view.h"
 #include "converter/segments.h"
+#include "dictionary/dictionary_interface.h"
 #include "request/conversion_request.h"
 #include "rewriter/rewriter_interface.h"
 
@@ -29,6 +31,9 @@ namespace mozc {
 class AiRewriter : public RewriterInterface {
  public:
   AiRewriter() = default;
+  // `dictionary` is used to find typing mistakes (may be nullptr).
+  explicit AiRewriter(const dictionary::DictionaryInterface* dictionary)
+      : dictionary_(dictionary) {}
 
   int capability(const ConversionRequest& request) const override {
     return CONVERSION | PREDICTION | SUGGESTION;
@@ -69,6 +74,26 @@ class AiRewriter : public RewriterInterface {
   // For short readings, moves the suggestions that the language model expects
   // next (given the context) to the top.
   bool RerankByContext(absl::string_view context, Segment* segment) const;
+  // When the reading is not a word but a one-key typing mistake of it is
+  // (e.g. "arigatoi" -> "arigatou"), adds the corrected word as the second
+  // suggestion.
+  bool AddTypoCorrection(const ConversionRequest& request,
+                         const Segments& segments, absl::string_view reading,
+                         Segment* segment) const;
+  // Romaji left in the reading (e.g. "ぶらんちをつkる"): tries one-key
+  // corrections and puts the most natural one at the top.
+  bool FixLeftoverRomaji(const ConversionRequest& request,
+                         const Segments& segments, absl::string_view reading,
+                         Segment* segment) const;
+  // The corrected reading and its conversion for the composition's romaji,
+  // or nullopt.
+  std::optional<std::pair<std::string, std::string>> BestLeftoverFix(
+      const ConversionRequest& request, const Segments& segments) const;
+  // Space conversion of a reading with romaji left in it: one segment with
+  // the corrected sentence first.
+  bool FixLeftoverRomajiInConversion(const ConversionRequest& request,
+                                     absl::string_view reading,
+                                     Segments* segments) const;
   bool RewriteConversion(const ConversionRequest& request,
                          Segments* segments) const;
   bool RewritePrediction(const ConversionRequest& request,
@@ -81,6 +106,7 @@ class AiRewriter : public RewriterInterface {
   // Drops the remembered context when the user moved to another input field.
   void DropContextIfFocusMoved() const ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_);
 
+  const dictionary::DictionaryInterface* dictionary_ = nullptr;
   mutable absl::Mutex mutex_;
   mutable std::string committed_ ABSL_GUARDED_BY(mutex_);
   absl::Time last_commit_ ABSL_GUARDED_BY(mutex_) = absl::InfinitePast();
@@ -89,6 +115,10 @@ class AiRewriter : public RewriterInterface {
   mutable absl::Time last_surround_time_ ABSL_GUARDED_BY(mutex_) =
       absl::InfinitePast();
   mutable uint64_t focus_generation_ ABSL_GUARDED_BY(mutex_) = 0;
+  // The last fix of leftover romaji: typed keys and the corrected keys. Keys
+  // typed after them reuse the fix.
+  mutable std::string typo_raw_ ABSL_GUARDED_BY(mutex_);
+  mutable std::string typo_fixed_raw_ ABSL_GUARDED_BY(mutex_);
 };
 
 }  // namespace mozc

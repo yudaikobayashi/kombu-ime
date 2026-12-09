@@ -76,12 +76,25 @@ void TableLayout::Initialize(int num_rows, int num_columns) {
   column_width_list_.clear();
   column_width_list_.resize(num_columns);
 
+  max_height_ = 0;
+  rows_per_list_column_ = std::max(num_rows, 1);
+  list_columns_ = 1;
+  list_block_width_ = 0;
+
   total_size_ = Size();
 }
 
 // ------------------------------------------------------------------------
 // Add layout element
 // ------------------------------------------------------------------------
+
+void TableLayout::SetMaxHeight(int max_height) {
+  if (layout_frozen_) {
+    LOG(ERROR) << "Layout already frozen";
+    return;
+  }
+  max_height_ = max_height;
+}
 
 void TableLayout::SetVScrollBar(int width_in_pixels) {
   if (layout_frozen_) {
@@ -178,10 +191,27 @@ void TableLayout::FreezeLayout() {
   const int all_cell_width =
       std::accumulate(column_width_list_.begin(), column_width_list_.end(), 0);
 
+  // Kombu: rows per column of the list.
+  list_block_width_ = row_rect_padding_pixels_ * 2 + all_cell_width;
+  rows_per_list_column_ = std::max(number_of_rows_, 1);
+  if (max_height_ > 0 && row_height_ > 0) {
+    const int base = max_height_ - window_border_pixels_ * 2 -
+                     minimum_header_size_.height;
+    if ((base - minimum_footer_size_.height) / row_height_ <
+        rows_per_list_column_) {
+      // Several columns: drop the footer to keep more rows.
+      minimum_footer_size_ = Size(0, 0);
+      rows_per_list_column_ =
+          std::clamp(base / row_height_, 1, rows_per_list_column_);
+    }
+  }
+  list_columns_ = (number_of_rows_ + rows_per_list_column_ - 1) /
+                  rows_per_list_column_;
+  list_columns_ = std::max(list_columns_, 1);
+
   const int table_width =
-      row_rect_padding_pixels_ * 2 +  // padding left and right
-      all_cell_width +                // sum of all cell
-      vscroll_width_pixels_;          // scrollbar width
+      list_block_width_ * list_columns_ +  // padding and cells per column
+      vscroll_width_pixels_;               // scrollbar width
 
   // contetnt width is determined as the maximum of
   // { table width, header width, footer width }
@@ -192,7 +222,7 @@ void TableLayout::FreezeLayout() {
   const int width = content_width +             // total content width
                     window_border_pixels_ * 2;  // border left and right
 
-  const int all_cell_height = row_height_ * number_of_rows_;
+  const int all_cell_height = row_height_ * rows_per_list_column_;
 
   const int height = window_border_pixels_ * 2 +    // border top and bottom
                      minimum_header_size_.height +  // header height
@@ -220,11 +250,13 @@ Rect TableLayout::GetCellRect(int row, int column) const {
   const int width_of_left_cells = std::accumulate(
       column_width_list_.begin(), column_width_list_.begin() + column, 0);
 
+  const int list_column = row / rows_per_list_column_;
   const int left = window_border_pixels_ +     // border left
+                   list_block_width_ * list_column +
                    row_rect_padding_pixels_ +  // row padding left
                    width_of_left_cells;        // left cells
 
-  const int height_of_upper_cells = row_height_ * row;
+  const int height_of_upper_cells = row_height_ * (row % rows_per_list_column_);
 
   const int top = window_border_pixels_ +        // border top
                   minimum_header_size_.height +  // header height
@@ -332,7 +364,13 @@ Rect TableLayout::GetRowRect(int row) const {
 
   const int top = window_border_pixels_ +        // border top
                   minimum_header_size_.height +  // header height
-                  row_height_ * row;             // upper cells
+                  row_height_ * (row % rows_per_list_column_);
+
+  if (list_columns_ > 1) {
+    return Rect(window_border_pixels_ +
+                    list_block_width_ * (row / rows_per_list_column_),
+                top, list_block_width_, row_height_);
+  }
 
   const int width = total_size_.width -          // total width
                     window_border_pixels_ * 2 -  // border left and right
@@ -360,9 +398,17 @@ Rect TableLayout::GetColumnRect(int column) const {
 
   const int width = column_width_list_[column];
 
-  const int height = row_height_ * number_of_rows_;
+  const int height = row_height_ * rows_per_list_column_;
 
   return Rect(left, top, width, height);
+}
+
+Rect TableLayout::GetColumnRectInListColumn(int column,
+                                            int list_column) const {
+  Rect rect = GetColumnRect(column);
+  if (rect.IsRectEmpty()) return rect;
+  rect.origin.x += list_block_width_ * list_column;
+  return rect;
 }
 
 // ------------------------------------------------------------------------

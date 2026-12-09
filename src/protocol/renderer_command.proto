@@ -84,6 +84,9 @@ message RendererCommand {
   // Visual information about mode indicator.
   message IndicatorInfo {
     optional Status status = 1;
+    // Kombu: 0 = Mozc's balloon (fades out), 1 = text mark, 2 = icon mark.
+    // Marks stay while the cursor is in a field.
+    optional int32 kombu_style = 2 [default = 0];
   }
 
   // Application information Mozc UI is attaching

@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "absl/log/check.h"
@@ -47,6 +48,7 @@
 #include "protocol/renderer_command.pb.h"
 #include "renderer/win32/win32_font_util.h"
 #include "renderer/win32/win32_image_util.h"
+#include "renderer/win32/resource.h"
 #include "renderer/win32/win32_renderer_util.h"
 
 namespace mozc {
@@ -137,7 +139,36 @@ class IndicatorWindow::WindowImpl
     DCHECK(command.application_info().indicator_info().has_status());
     const Status& status = command.application_info().indicator_info().status();
 
+    const int kombu_style =
+        command.application_info().indicator_info().kombu_style();
+    if (kombu_style == 1 || kombu_style == 2) {
+      // Kombu: a small mark at the lower right of the cursor. No fading.
+      const bool on = status.has_activated() && status.activated();
+      const int index = (kombu_style == 2 ? 2 : 0) + (on ? 1 : 0);
+      if (!marks_[index]) {
+        marks_[index].reset(kombu_style == 2 ? CreateIconMark(on)
+                                             : CreateTextMark(on));
+      }
+      current_image_ = marks_[index].get();
+      if (current_image_ == nullptr) {
+        HideIndicator();
+        return;
+      }
+      alpha_ = 255;
+      showing_kombu_mark_ = true;
+      // Right beside the cursor, centered on the line.
+      BITMAP bm = {};
+      ::GetObject(current_image_, sizeof(bm), &bm);
+      const CRect& caret = indicator_layout.window_rect;
+      const int gap = static_cast<int>(dpi_scaling_ * 3.0);
+      top_left_ = CPoint(caret.right + gap,
+                         caret.top + (caret.Height() - bm.bmHeight) / 2);
+      UpdateWindow();
+      return;
+    }
+
     alpha_ = 255;
+    showing_kombu_mark_ = false;
     current_image_ = sprites_[commands::DIRECT].bitmap.get();
     CPoint offset = sprites_[commands::DIRECT].offset;
     if (!status.has_activated() || !status.has_mode() || !status.activated()) {
@@ -168,10 +199,183 @@ class IndicatorWindow::WindowImpl
     SetTimer(kTimerEventFadeStart, kStartFadingOutDelay);
   }
 
+  // Kombu: "あ" / "A" on a dark rounded square.
+  HBITMAP CreateTextMark(bool on) {
+    BalloonImage::BalloonImageInfo info;
+    LOGFONT logfont = GetMessageBoxLogFont(::GetDpiForSystem());
+    info.label_font = mozc::win32::WideToUtf8(logfont.lfFaceName);
+    info.label = on ? "あ" : "A";
+    info.label_size = 9;
+    info.label_color = RGBColor(255, 255, 255);
+    info.frame_color = RGBColor(60, 60, 60);
+    info.inside_color = RGBColor(60, 60, 60);
+    info.blur_color = RGBColor(0, 0, 0);
+    info.blur_alpha = 0.0;
+    info.blur_sigma = 0.0;
+    info.blur_offset_x = 0;
+    info.blur_offset_y = 0;
+    info.rect_width = ceil(dpi_scaling_ * 18.0);
+    info.rect_height = ceil(dpi_scaling_ * 17.0);
+    info.frame_thickness = 0.0;
+    info.corner_radius = dpi_scaling_ * 4.0;
+    info.tail_height = 0.0;
+    info.tail_width = 0.0;
+    CPoint unused_offset;
+    return BalloonImage::Create(info, &unused_offset);
+  }
+
+  // Kombu: the product icon; gray in direct input.
+  HBITMAP CreateIconMark(bool on) {
+    const int size = static_cast<int>(ceil(dpi_scaling_ * 14.0));
+    wil::unique_hicon icon(static_cast<HICON>(::LoadImageW(
+        ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_KOMBU), IMAGE_ICON,
+        size, size, LR_DEFAULTCOLOR)));
+    if (!icon) {
+      return nullptr;
+    }
+    BITMAPINFO bmi = {};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = size;
+    bmi.bmiHeader.biHeight = -size;  // top-down
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HBITMAP bitmap =
+        ::CreateDIBSection(nullptr, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (bitmap == nullptr || bits == nullptr) {
+      return nullptr;
+    }
+    {
+      wil::unique_hdc dc(::CreateCompatibleDC(nullptr));
+      wil::unique_select_object old = wil::SelectObject(dc.get(), bitmap);
+      ::DrawIconEx(dc.get(), 0, 0, icon.get(), size, size, 0, nullptr,
+                   DI_NORMAL);
+    }
+    ::GdiFlush();
+    // DrawIconEx leaves premultiplied pixels with alpha for 32-bit icons.
+    uint8_t* p = static_cast<uint8_t*>(bits);
+    for (int i = 0; i < size * size; ++i, p += 4) {
+      if (!on) {
+        const int gray = (p[0] * 11 + p[1] * 59 + p[2] * 30) / 100;
+        p[0] = p[1] = p[2] = static_cast<uint8_t>(gray / 2);
+        p[3] = static_cast<uint8_t>(p[3] / 2);
+      }
+    }
+    // Cut off the transparent margin so that the mark sits by the cursor.
+    const uint32_t* px = static_cast<const uint32_t*>(bits);
+    int left = size, top = size, right = -1, bottom = -1;
+    for (int y = 0; y < size; ++y) {
+      for (int x = 0; x < size; ++x) {
+        if ((px[y * size + x] >> 24) != 0) {
+          left = std::min(left, x);
+          top = std::min(top, y);
+          right = std::max(right, x);
+          bottom = std::max(bottom, y);
+        }
+      }
+    }
+    if (right < 0) {
+      ::DeleteObject(bitmap);
+      return nullptr;
+    }
+    const int w = right - left + 1;
+    const int h = bottom - top + 1;
+    // Put the icon on a white rounded square with a thin frame, so that
+    // it stands out over text.
+    const int pad = std::max(1, static_cast<int>(dpi_scaling_ + 0.5));
+    const int frame = std::max(1, static_cast<int>(dpi_scaling_ + 0.5));
+    // Frame color: the icon's average color, lightened (green for hiragana,
+    // gray for direct input).
+    uint32_t frame_color = 0xffb4b4b4u;
+    {
+      int64_t sr = 0, sg = 0, sb = 0, n = 0;
+      for (int y = top; y <= bottom; ++y) {
+        for (int x = left; x <= right; ++x) {
+          const uint32_t c = px[y * size + x];
+          const int a = c >> 24;
+          if (a < 128) {
+            continue;
+          }
+          sb += (c & 0xff) * 255 / a;
+          sg += ((c >> 8) & 0xff) * 255 / a;
+          sr += ((c >> 16) & 0xff) * 255 / a;
+          ++n;
+        }
+      }
+      if (n > 0) {
+        auto light = [](int64_t v) {
+          return static_cast<uint32_t>(std::min<int64_t>(v * 6 / 10 + 102, 255));
+        };
+        frame_color = 0xff000000u | (light(sr / n) << 16) |
+                      (light(sg / n) << 8) | light(sb / n);
+      }
+    }
+    const int box = std::max(w, h) + 2 * (pad + frame);
+    const int ow = box;
+    const int oh = box;
+    const int radius = static_cast<int>(dpi_scaling_ * 3.0 + 0.5);
+    bmi.bmiHeader.biWidth = ow;
+    bmi.bmiHeader.biHeight = -oh;
+    void* out_bits = nullptr;
+    HBITMAP out = ::CreateDIBSection(nullptr, &bmi, DIB_RGB_COLORS, &out_bits,
+                                     nullptr, 0);
+    if (out == nullptr || out_bits == nullptr) {
+      return bitmap;
+    }
+    const int ox = (ow - w) / 2;
+    const int oy = (oh - h) / 2;
+    // Distance-based rounded square: 0 inside, grows outside the corners.
+    auto outside = [&](int x, int y, int inset) {
+      const int lo = inset + radius;
+      const int hi_x = ow - 1 - inset - radius;
+      const int hi_y = oh - 1 - inset - radius;
+      const int dx = x < lo ? lo - x : (x > hi_x ? x - hi_x : 0);
+      const int dy = y < lo ? lo - y : (y > hi_y ? y - hi_y : 0);
+      return dx * dx + dy * dy > radius * radius;
+    };
+    uint32_t* dst = static_cast<uint32_t*>(out_bits);
+    for (int y = 0; y < oh; ++y) {
+      for (int x = 0; x < ow; ++x) {
+        uint32_t c = 0;
+        if (!outside(x, y, 0)) {
+          // Frame, then the white inside.
+          c = outside(x, y, frame) ? frame_color : 0xffffffffu;
+          const int ix = x - ox;
+          const int iy = y - oy;
+          if (ix >= 0 && iy >= 0 && ix < w && iy < h) {
+            const uint32_t icon = px[(top + iy) * size + (left + ix)];
+            const int a = icon >> 24;
+            // Icon (premultiplied) over the opaque background.
+            const int b = (icon & 0xff) + (c & 0xff) * (255 - a) / 255;
+            const int g = ((icon >> 8) & 0xff) +
+                          ((c >> 8) & 0xff) * (255 - a) / 255;
+            const int r = ((icon >> 16) & 0xff) +
+                          ((c >> 16) & 0xff) * (255 - a) / 255;
+            c = 0xff000000u |
+                (static_cast<uint32_t>(std::min(r, 255)) << 16) |
+                (static_cast<uint32_t>(std::min(g, 255)) << 8) |
+                static_cast<uint32_t>(std::min(b, 255));
+          }
+        }
+        dst[y * ow + x] = c;
+      }
+    }
+    ::DeleteObject(bitmap);
+    return out;
+  }
+
   void HideIndicator() {
     KillTimer(kTimerEventFading);
     KillTimer(kTimerEventFadeStart);
     ShowWindow(SW_HIDE);
+    showing_kombu_mark_ = false;
+  }
+
+  void HideKombuMark() {
+    if (showing_kombu_mark_) {
+      HideIndicator();
+    }
   }
 
  private:
@@ -320,6 +524,9 @@ class IndicatorWindow::WindowImpl
     return 0;
   }
 
+  // Kombu marks: [text off, text on, icon off, icon on].
+  wil::unique_hbitmap marks_[4];
+  bool showing_kombu_mark_ = false;
   HBITMAP current_image_;
   CPoint top_left_;
   BYTE alpha_;
@@ -344,6 +551,8 @@ void IndicatorWindow::OnUpdate(const commands::RendererCommand& command,
 }
 
 void IndicatorWindow::Hide() { impl_->HideIndicator(); }
+
+void IndicatorWindow::HideKombuMark() { impl_->HideKombuMark(); }
 
 }  // namespace win32
 }  // namespace renderer
