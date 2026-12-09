@@ -45,6 +45,7 @@
 #include "protocol/renderer_command.pb.h"
 #include "renderer/win32/win32_renderer_client.h"
 #include "win32/base/input_state.h"
+#include "win32/base/config_snapshot.h"
 #include "win32/tip/tip_composition_util.h"
 #include "win32/tip/tip_dll_module.h"
 #include "win32/tip/tip_input_mode_manager.h"
@@ -351,10 +352,13 @@ void UpdateCommand(TipTextService* text_service, ITfContext* context,
   if (private_context != nullptr) {
     const TipInputModeManager* input_mode_manager =
         text_service->GetThreadContext()->GetInputModeManager();
-    if (private_context->input_behavior().use_mode_indicator &&
-        input_mode_manager->IsIndicatorVisible()) {
+    const int kombu_style = ConfigSnapshot::GetKombuModeIndicator();
+    if (kombu_style != 0 ||
+        (private_context->input_behavior().use_mode_indicator &&
+         input_mode_manager->IsIndicatorVisible())) {
       command->set_visible(true);
       IndicatorInfo* info = app_info->mutable_indicator_info();
+      info->set_kombu_style(kombu_style);
       info->mutable_status()->set_activated(
           input_mode_manager->GetEffectiveOpenClose());
       info->mutable_status()->set_mode(

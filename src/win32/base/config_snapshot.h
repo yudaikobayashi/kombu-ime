@@ -52,6 +52,10 @@ class ConfigSnapshot {
   ConfigSnapshot& operator=(const ConfigSnapshot&) = delete;
 
   static bool Get(Info* info);
+
+  // Kombu: the input mode mark style (0 = none, 1 = text, 2 = icon). Read
+  // from the registry each time, so it follows the settings window at once.
+  static int GetKombuModeIndicator();
 };
 
 }  // namespace win32

@@ -424,6 +424,7 @@ mozc_cc_library(
     tags = MOZC_TAGS.WIN_ONLY,
     target_compatible_with = ["@platforms//os:windows"],
     deps = [
+        "//win32/base:config_snapshot",
         ":tip_input_mode_manager",
         ":tip_private_context_h",
         ":tip_text_service",
@@ -664,6 +665,7 @@ mozc_cc_library(
     tags = MOZC_TAGS.WIN_ONLY,
     target_compatible_with = ["@platforms//os:windows"],
     deps = [
+        "//win32/base:config_snapshot",
         ":tip_composition_util",
         ":tip_dll_module",
         ":tip_input_mode_manager",
@@ -719,6 +721,7 @@ mozc_cc_library(
     tags = MOZC_TAGS.WIN_ONLY,
     target_compatible_with = ["@platforms//os:windows"],
     deps = [
+        "//win32/base:config_snapshot",
         ":tip_composition_util",
         ":tip_dll_module",
         ":tip_input_mode_manager",
