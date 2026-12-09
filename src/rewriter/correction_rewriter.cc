@@ -157,15 +157,8 @@ void CorrectionRewriter::SetCandidate(
     }
   }
 
-  // The legacy description-based annotation.
-  constexpr absl::string_view kDidYouMean = "もしかして";
-  candidate->prefix = "→ ";
-  if (item.correction.empty()) {
-    candidate->description = absl::StrCat("<", kDidYouMean, ">");
-  } else {
-    candidate->description =
-        absl::StrCat("<", kDidYouMean, ": ", item.correction, ">");
-  }
+  // Kombu: no "<もしかして>" annotation; the corrected word is shown as an
+  // ordinary candidate.
 }
 
 bool CorrectionRewriter::LookupCorrection(

@@ -6,12 +6,15 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "absl/base/no_destructor.h"
 #include "absl/log/log.h"
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
@@ -23,6 +26,8 @@
 #include "base/system_util.h"
 #include "base/util.h"
 #include "converter/attribute.h"
+#include "composer/composer.h"
+#include "composer/table.h"
 #include "converter/segments.h"
 #include "request/conversion_request.h"
 #include "request/kombu_focus.h"
@@ -67,6 +72,10 @@ constexpr size_t kMinNextPhraseContextChars = 2;
 // Reranking of suggestions for short readings (1 to 4 kana): how many first
 // tokens to ask for, and how many candidates to move up at most.
 constexpr size_t kRerankMaxReadingChars = 4;
+// Typing correction: readings shorter than this are left alone.
+constexpr size_t kMinTypoReadingChars = 3;
+constexpr size_t kMaxTypoRawChars = 24;
+constexpr size_t kMaxLeftoverRawChars = 60;
 constexpr int kRerankTopTokens = 40;
 constexpr int kRerankMaxPromote = 3;
 
@@ -714,6 +723,7 @@ bool AiRewriter::RewriteConversion(const ConversionRequest& request,
     if (segment.segment_type() == Segment::FIXED_VALUE) return false;
     reading.append(segment.key());
   }
+  if (FixLeftoverRomajiInConversion(request, reading, segments)) return true;
   const std::optional<std::string> target = Query(request, *segments, reading);
   if (!target) return false;
   DebugLog(absl::StrCat("  conv before=[", TopValues(*segments), "]"));
@@ -721,6 +731,398 @@ bool AiRewriter::RewriteConversion(const ConversionRequest& request,
   DebugLog(absl::StrCat("  conv after =[", TopValues(*segments),
                         "] changed=", changed));
   return changed;
+}
+
+namespace {
+
+// Keys next to each letter on a QWERTY keyboard.
+absl::string_view QwertyNeighbors(char c) {
+  switch (c) {
+    case 'q': return "wa";
+    case 'w': return "qeas";
+    case 'e': return "wrsd";
+    case 'r': return "etdf";
+    case 't': return "ryfg";
+    case 'y': return "tugh";
+    case 'u': return "yihj";
+    case 'i': return "uojk";
+    case 'o': return "ipkl";
+    case 'p': return "ol";
+    case 'a': return "qwsz";
+    case 's': return "awedxz";
+    case 'd': return "serfcx";
+    case 'f': return "drtgvc";
+    case 'g': return "ftyhbv";
+    case 'h': return "gyujnb";
+    case 'j': return "huikmn";
+    case 'k': return "jiolm";
+    case 'l': return "kop";
+    case 'z': return "asx";
+    case 'x': return "zsdc";
+    case 'c': return "xdfv";
+    case 'v': return "cfgb";
+    case 'b': return "vghn";
+    case 'n': return "bhjm";
+    case 'm': return "njk";
+    default: return "";
+  }
+}
+
+// Romaji left in the middle of a reading (e.g. "つkる"): a sure sign of a
+// typing mistake.
+bool HasLeftoverRomaji(absl::string_view reading) {
+  const std::u32string chars = Util::Utf8ToUtf32(reading);
+  for (size_t i = 0; i + 1 < chars.size(); ++i) {
+    if (chars[i] >= 'a' && chars[i] <= 'z' && chars[i + 1] >= 0x80) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The romaji table the user types with (the default Table is empty).
+std::shared_ptr<const composer::Table> RomajiTable(
+    const ConversionRequest& request) {
+  static absl::NoDestructor<absl::Mutex> mutex;
+  static absl::NoDestructor<composer::TableManager> manager;
+  absl::MutexLock lock(mutex.get());
+  std::shared_ptr<const composer::Table> table =
+      manager->GetTable(request.request(), request.config());
+  return table ? table : composer::Table::GetSharedDefaultTable();
+}
+
+// One-key mistakes of `raw`, most likely first: a neighboring key, two keys
+// swapped, a missing key, an extra key.
+std::vector<std::string> TypoVariants(absl::string_view raw) {
+  std::vector<std::string> out;
+  for (size_t i = 0; i < raw.size(); ++i) {
+    for (char n : QwertyNeighbors(raw[i])) {
+      std::string v(raw);
+      v[i] = n;
+      out.push_back(std::move(v));
+    }
+  }
+  for (size_t i = 0; i + 1 < raw.size(); ++i) {
+    if (raw[i] == raw[i + 1]) continue;
+    std::string v(raw);
+    std::swap(v[i], v[i + 1]);
+    out.push_back(std::move(v));
+  }
+  for (size_t i = 0; i <= raw.size(); ++i) {
+    // A key that was not pressed: a vowel, or the same key again.
+    std::string keys = "aiueo";
+    if (i > 0) keys.push_back(raw[i - 1]);
+    for (char k : keys) {
+      std::string v(raw);
+      v.insert(v.begin() + i, k);
+      out.push_back(std::move(v));
+    }
+  }
+  for (size_t i = 0; i < raw.size(); ++i) {
+    std::string v(raw);
+    v.erase(i, 1);
+    out.push_back(std::move(v));
+  }
+  return out;
+}
+
+// Numbers in a JSON array after `key` (e.g. "tokens":[1,2,3]).
+std::vector<int> ExtractIntArray(absl::string_view json,
+                                 absl::string_view key) {
+  std::vector<int> out;
+  size_t pos = json.find(key);
+  if (pos == absl::string_view::npos) return out;
+  pos = json.find('[', pos);
+  if (pos == absl::string_view::npos) return out;
+  ++pos;
+  int value = 0;
+  bool in_number = false;
+  for (; pos < json.size() && json[pos] != ']'; ++pos) {
+    const char c = json[pos];
+    if (c >= '0' && c <= '9') {
+      value = value * 10 + (c - '0');
+      in_number = true;
+    } else if (in_number) {
+      out.push_back(value);
+      value = 0;
+      in_number = false;
+    }
+  }
+  if (in_number) out.push_back(value);
+  return out;
+}
+
+std::vector<int> LmTokenize(absl::string_view text) {
+  std::string body = "{\"content\":";
+  AppendJsonString(text, &body);
+  body.push_back('}');
+  const std::optional<std::string> response =
+      HttpPost(kLmPort, L"/tokenize", body, kLmReceiveTimeoutMs);
+  if (!response) return {};
+  return ExtractIntArray(*response, "\"tokens\":");
+}
+
+// Log-probability that the model puts `next` after `prompt` (token ids).
+// Tokens outside the top candidates get a fixed low value.
+double LmNextTokenLogprob(const std::vector<int>& prompt, int next) {
+  constexpr double kUnlikely = -12.0;
+  std::string body = "{\"prompt\":[";
+  for (size_t i = 0; i < prompt.size(); ++i) {
+    if (i > 0) body.push_back(',');
+    absl::StrAppend(&body, prompt[i]);
+  }
+  absl::StrAppend(&body,
+                  "],\"n_predict\":1,\"n_probs\":100,\"temperature\":0,"
+                  "\"cache_prompt\":true}");
+  const std::optional<std::string> response =
+      HttpPost(kLmPort, L"/completion", body, kLmReceiveTimeoutMs);
+  if (!response) return kUnlikely;
+  const std::string id_key = absl::StrCat("\"id\":", next, ",");
+  size_t pos = response->find("\"top_logprobs\":");
+  if (pos == std::string::npos) return kUnlikely;
+  pos = response->find(id_key, pos);
+  if (pos == std::string::npos) return kUnlikely;
+  const size_t lp = response->find("\"logprob\":", pos);
+  if (lp == std::string::npos) return kUnlikely;
+  return std::strtod(response->c_str() + lp + 10, nullptr);
+}
+
+// Picks the most natural text after `context` with the language model.
+// Only the tokens where the texts differ are scored.
+int PickMostNatural(absl::string_view context,
+                    const std::vector<std::string>& texts) {
+  constexpr size_t kMaxScoredTokens = 4;
+  const std::string prefix = context.empty() ? "\n" : std::string(context);
+  std::vector<std::vector<int>> tokens;
+  for (const std::string& t : texts) {
+    tokens.push_back(LmTokenize(absl::StrCat(prefix, t)));
+    if (tokens.back().empty()) return 0;
+  }
+  size_t common = tokens[0].size();
+  for (const auto& t : tokens) {
+    size_t i = 0;
+    while (i < common && i < t.size() && t[i] == tokens[0][i]) ++i;
+    common = i;
+  }
+  common = std::max<size_t>(common, 1);
+  int best = 0;
+  double best_score = -1e9;
+  for (size_t k = 0; k < tokens.size(); ++k) {
+    const std::vector<int>& t = tokens[k];
+    double score = 0;
+    for (size_t i = common; i < t.size() && i < common + kMaxScoredTokens;
+         ++i) {
+      score += LmNextTokenLogprob(
+          std::vector<int>(t.begin(), t.begin() + i), t[i]);
+    }
+    DebugLog(absl::StrCat("  typo score [", texts[k], "] ", score));
+    if (score > best_score) {
+      best_score = score;
+      best = static_cast<int>(k);
+    }
+  }
+  return best;
+}
+
+bool HasKanji(absl::string_view value) {
+  for (char32_t c : Util::Utf8ToUtf32(value)) {
+    if (Util::GetScriptType(c) == Util::KANJI) return true;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool AiRewriter::AddTypoCorrection(const ConversionRequest& request,
+                                   const Segments& segments,
+                                   absl::string_view reading,
+                                   Segment* segment) const {
+  // Romaji left in the reading: fix it with the most natural one-key
+  // correction.
+  if (HasLeftoverRomaji(reading)) {
+    return FixLeftoverRomaji(request, segments, reading, segment);
+  }
+
+  if (dictionary_ == nullptr) return false;
+  if (Util::CharsLen(reading) < kMinTypoReadingChars) return false;
+  if (dictionary_->HasKey(reading)) return false;
+  // The reading is a word, or the start of one: nothing to correct.
+  const int size = std::min<int>(static_cast<int>(segment->candidates_size()),
+                                 kMaxCandidatesToSearch);
+  for (int i = 0; i < size; ++i) {
+    const converter::Candidate& c = segment->candidate(i);
+    if (c.key.size() > reading.size() && absl::StartsWith(c.key, reading)) {
+      return false;
+    }
+    if (c.key == reading && HasKanji(c.value)) return false;
+  }
+  const std::string raw = request.composer().GetRawString();
+  if (raw.empty() || raw.size() > kMaxTypoRawChars) return false;
+  for (char c : raw) {
+    if (c < 'a' || c > 'z') return false;
+  }
+  const std::shared_ptr<const composer::Table> table = RomajiTable(request);
+  for (const std::string& variant : TypoVariants(raw)) {
+    composer::Composer composer(table, request.request(), request.config());
+    for (char c : variant) composer.InsertCharacter(std::string(1, c));
+    const std::string fixed = composer.GetQueryForPrediction();
+    if (fixed == reading || Util::CharsLen(fixed) < kMinTypoReadingChars) {
+      continue;
+    }
+    // Every character must be kana (no leftover romaji).
+    bool kana_only = true;
+    for (char32_t c : Util::Utf8ToUtf32(fixed)) {
+      if (Util::GetScriptType(c) != Util::HIRAGANA) {
+        kana_only = false;
+        break;
+      }
+    }
+    if (!kana_only || !dictionary_->HasKey(fixed)) continue;
+    const std::optional<std::string> value = Query(request, segments, fixed);
+    const std::string word = value ? *value : fixed;
+    DebugLog(absl::StrCat("  typo raw=[", raw, "] fixed=[", variant, "] ",
+                          fixed, " -> ", word));
+    return InsertLmCandidate(fixed, word, 1, segment);
+  }
+  return false;
+}
+
+bool AiRewriter::FixLeftoverRomaji(const ConversionRequest& request,
+                                   const Segments& segments,
+                                   absl::string_view reading,
+                                   Segment* segment) const {
+  const std::optional<std::pair<std::string, std::string>> fix =
+      BestLeftoverFix(request, segments);
+  if (!fix) return false;
+  return InsertLmCandidate(fix->first, fix->second, 0, segment);
+}
+
+std::optional<std::pair<std::string, std::string>> AiRewriter::BestLeftoverFix(
+    const ConversionRequest& request, const Segments& segments) const {
+  constexpr size_t kMaxFixes = 6;
+  const std::string raw = request.composer().GetRawString();
+  if (raw.empty() || raw.size() > kMaxLeftoverRawChars) return std::nullopt;
+  for (char c : raw) {
+    if (c < 'a' || c > 'z') return std::nullopt;
+  }
+  const std::shared_ptr<const composer::Table> table = RomajiTable(request);
+  auto to_reading = [&](absl::string_view keys) {
+    composer::Composer composer(table, request.request(), request.config());
+    for (char c : keys) composer.InsertCharacter(std::string(1, c));
+    return composer.GetQueryForPrediction();
+  };
+  auto kana_only = [](absl::string_view text) {
+    if (text.empty()) return false;
+    for (char32_t c : Util::Utf8ToUtf32(text)) {
+      if (c < 0x80) return false;
+    }
+    return true;
+  };
+
+  // The same keys as the last fix, or keys typed after it: reuse it.
+  {
+    std::string fixed_raw;
+    {
+      absl::MutexLock lock(&mutex_);
+      if (!typo_raw_.empty() && absl::StartsWith(raw, typo_raw_)) {
+        fixed_raw =
+            absl::StrCat(typo_fixed_raw_, raw.substr(typo_raw_.size()));
+      }
+    }
+    if (!fixed_raw.empty()) {
+      const std::string fixed = to_reading(fixed_raw);
+      if (kana_only(fixed)) {
+        const std::optional<std::string> value =
+            Query(request, segments, fixed);
+        DebugLog(absl::StrCat("  typo reuse raw=[", raw, "] ", fixed));
+        return std::make_pair(fixed, value ? *value : fixed);
+      }
+    }
+  }
+
+  std::vector<std::string> readings;
+  std::vector<std::string> fixed_raws;
+  for (const std::string& variant : TypoVariants(raw)) {
+    const std::string fixed = to_reading(variant);
+    if (!kana_only(fixed) ||
+        std::find(readings.begin(), readings.end(), fixed) != readings.end()) {
+      continue;
+    }
+    readings.push_back(fixed);
+    fixed_raws.push_back(variant);
+    if (readings.size() >= kMaxFixes) break;
+  }
+  if (readings.empty()) {
+    DebugLog(absl::StrCat("  typo raw=[", raw, "] no fix"));
+    return std::nullopt;
+  }
+  std::vector<std::string> values;
+  for (const std::string& r : readings) {
+    const std::optional<std::string> value = Query(request, segments, r);
+    values.push_back(value ? *value : r);
+  }
+  const int best =
+      values.size() == 1
+          ? 0
+          : PickMostNatural(BuildContext(request, segments), values);
+  DebugLog(absl::StrCat("  typo raw=[", raw, "] ", readings[best], " -> ",
+                        values[best]));
+  {
+    absl::MutexLock lock(&mutex_);
+    typo_raw_ = raw;
+    typo_fixed_raw_ = fixed_raws[best];
+  }
+  return std::make_pair(readings[best], values[best]);
+}
+
+bool AiRewriter::FixLeftoverRomajiInConversion(
+    const ConversionRequest& request, absl::string_view reading,
+    Segments* segments) const {
+  if (!HasLeftoverRomaji(reading)) return false;
+  // The user resized a segment: keep their boundaries.
+  for (const Segment& segment : segments->conversion_segments()) {
+    if (segment.segment_type() != Segment::FREE) return false;
+  }
+  const std::optional<std::pair<std::string, std::string>> fix =
+      BestLeftoverFix(request, *segments);
+  if (!fix) return false;
+  std::string original;
+  for (const Segment& segment : segments->conversion_segments()) {
+    if (segment.candidates_size() == 0) return false;
+    original.append(segment.candidate(0).value);
+  }
+  // One segment for the whole reading, so that the corrected sentence is
+  // committed as a whole.
+  const size_t first = segments->history_segments_size();
+  segments->erase_segments(first + 1, segments->conversion_segments_size() - 1);
+  Segment* segment = segments->mutable_conversion_segment(0);
+  converter::Candidate base = segment->candidate(0);
+  segment->set_key(std::string(reading));
+  segment->clear_candidates();
+  auto add = [&](absl::string_view value, bool ai) {
+    for (size_t i = 0; i < segment->candidates_size(); ++i) {
+      if (segment->candidate(i).value == value) return;
+    }
+    converter::Candidate c = base;
+    c.key = std::string(reading);
+    c.content_key = std::string(reading);
+    c.value = std::string(value);
+    c.content_value = std::string(value);
+    c.inner_segment_boundary.clear();
+    c.description = ai ? "KombuAI" : "";
+    c.display_value.clear();
+    c.prefix.clear();
+    c.suffix.clear();
+    c.consumed_key_size = 0;
+    c.attributes |= converter::Attribute::NO_LEARNING;
+    *segment->push_back_candidate() = std::move(c);
+  };
+  add(fix->second, true);
+  add(original, false);
+  add(reading, false);
+  DebugLog(absl::StrCat("  conv typo [", original, "] -> [", fix->second,
+                        "]"));
+  return true;
 }
 
 bool AiRewriter::RewritePrediction(const ConversionRequest& request,
@@ -750,6 +1152,7 @@ bool AiRewriter::RewritePrediction(const ConversionRequest& request,
       changed |= AddContinuation(context, *target, reading, segment);
     }
   }
+  changed |= AddTypoCorrection(request, *segments, reading, segment);
   // The predictor gives a larger pool for suggestions so that the model can
   // pick from it; cut it back to the configured size (+1 for the
   // continuation).
