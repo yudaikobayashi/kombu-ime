@@ -78,14 +78,17 @@ class AiRewriter : public RewriterInterface {
                                    absl::string_view reading) const;
   std::string BuildContext(const ConversionRequest& request,
                            const Segments& segments) const;
+  // Drops the remembered context when the user moved to another input field.
+  void DropContextIfFocusMoved() const ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_);
 
   mutable absl::Mutex mutex_;
-  std::string committed_ ABSL_GUARDED_BY(mutex_);
+  mutable std::string committed_ ABSL_GUARDED_BY(mutex_);
   absl::Time last_commit_ ABSL_GUARDED_BY(mutex_) = absl::InfinitePast();
-  std::string last_commit_text_ ABSL_GUARDED_BY(mutex_);
+  mutable std::string last_commit_text_ ABSL_GUARDED_BY(mutex_);
   mutable std::string last_surround_ ABSL_GUARDED_BY(mutex_);
   mutable absl::Time last_surround_time_ ABSL_GUARDED_BY(mutex_) =
       absl::InfinitePast();
+  mutable uint64_t focus_generation_ ABSL_GUARDED_BY(mutex_) = 0;
 };
 
 }  // namespace mozc
