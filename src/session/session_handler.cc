@@ -59,6 +59,7 @@
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
 #include "protocol/engine_builder.pb.h"
+#include "request/kombu_focus.h"
 #include "session/common.h"
 #include "session/keymap.h"
 #include "session/session.h"
@@ -341,6 +342,24 @@ bool SessionHandler::EvalCommand(commands::Command* command) {
   bool eval_succeeded = false;
   Stopwatch stopwatch;
   stopwatch.Start();
+
+  // Kombu: a key or command for another session means the user moved to
+  // another input field; the AI drops the context of the previous one.
+  switch (command->input().type()) {
+    case commands::Input::SEND_KEY:
+    case commands::Input::TEST_SEND_KEY:
+    case commands::Input::SEND_COMMAND: {
+      static uint64_t last_session_id = 0;
+      const uint64_t id = command->input().id();
+      if (id != last_session_id) {
+        last_session_id = id;
+        kombu::FocusGeneration().fetch_add(1);
+      }
+      break;
+    }
+    default:
+      break;
+  }
 
   switch (command->input().type()) {
     case commands::Input::CREATE_SESSION:

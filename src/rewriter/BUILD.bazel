@@ -757,6 +757,7 @@ mozc_cc_library(
         "//converter:attribute",
         "//converter:segments",
         "//request:conversion_request",
+        "//request:kombu_focus",
         "@com_google_absl//absl/log",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/strings:string_view",

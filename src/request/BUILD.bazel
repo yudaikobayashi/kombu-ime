@@ -47,6 +47,12 @@ mozc_cc_library(
 )
 
 mozc_cc_library(
+    name = "kombu_focus",
+    hdrs = ["kombu_focus.h"],
+    visibility = ["//:__subpackages__"],
+)
+
+mozc_cc_library(
     name = "conversion_request",
     hdrs = ["conversion_request.h"],
     visibility = [

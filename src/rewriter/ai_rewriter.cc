@@ -25,6 +25,7 @@
 #include "converter/attribute.h"
 #include "converter/segments.h"
 #include "request/conversion_request.h"
+#include "request/kombu_focus.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -359,10 +360,21 @@ void AiRewriter::Finish(const ConversionRequest& request,
   if (text.empty()) return;
   const absl::Time now = Clock::GetAbslTime();
   absl::MutexLock lock(&mutex_);
+  DropContextIfFocusMoved();
   if (now - last_commit_ > kCommitContextTtl) committed_.clear();
   committed_ = TrimToLastChars(committed_ + text, kMaxContextChars);
   last_commit_ = now;
   last_commit_text_ = text;
+}
+
+void AiRewriter::DropContextIfFocusMoved() const {
+  const uint64_t generation = kombu::FocusGeneration().load();
+  if (generation == focus_generation_) return;
+  focus_generation_ = generation;
+  committed_.clear();
+  last_commit_text_.clear();
+  last_surround_.clear();
+  last_surround_time_ = absl::InfinitePast();
 }
 
 void AiRewriter::Clear() {
@@ -395,6 +407,7 @@ std::string AiRewriter::BuildContext(const ConversionRequest& request,
   {
     const absl::Time now = Clock::GetAbslTime();
     absl::MutexLock lock(&mutex_);
+    DropContextIfFocusMoved();
     if (!request.GetSurroundingContext().first.empty()) {
       // The app provides the surrounding text. Remember it, since some apps
       // send an empty one at the moment of conversion.

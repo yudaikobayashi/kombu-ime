@@ -162,6 +162,7 @@ mozc_cc_library(
     deps = [
         ":keymap",
         ":session",
+        "//request:kombu_focus",
         "//base:clock",
         "//base:port",
         "//base:stopwatch",
