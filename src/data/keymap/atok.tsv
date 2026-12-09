@@ -99,7 +99,6 @@ DirectInput	Muhenkan	IMEOn
 DirectInput	ON	IMEOn
 DirectInput	Shift Henkan	Reconvert
 Precomposition	Backspace	Revert
-Precomposition	Ctrl Backspace	Undo
 Precomposition	Ctrl F12	LaunchConfigDialog
 Precomposition	Ctrl F7	LaunchWordRegisterDialog
 Precomposition	Eisu	ToggleAlphanumericMode

@@ -126,7 +126,6 @@ DirectInput	Hankaku/Zenkaku	IMEOn
 DirectInput	Kanji	IMEOn
 DirectInput	ON	IMEOn
 Precomposition	Backspace	Revert
-Precomposition	Ctrl Backspace	Undo
 Precomposition	Ctrl Shift r	Reconvert
 Precomposition	Eisu	ToggleAlphanumericMode
 Precomposition	Hankaku/Zenkaku	IMEOff
