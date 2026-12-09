@@ -141,6 +141,7 @@ mozc_cc_library(
         "//renderer:table_layout",
         "@com_google_absl//absl/log",
         "@com_google_absl//absl/log:check",
+        "@com_google_absl//absl/strings",
         "@com_microsoft_wil//:wil",
     ],
 )

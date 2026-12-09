@@ -46,6 +46,8 @@
 #include <string>
 
 #include "absl/log/check.h"
+#include "absl/strings/str_split.h"
+#include "absl/strings/string_view.h"
 #include "absl/log/log.h"
 #include "base/coordinates.h"
 #include "base/win32/wide_char.h"
@@ -448,6 +450,7 @@ void CandidateWindow::DoPaint(HDC dc) {
   DrawShortcutBackground(dc);
   DrawSelectedRect(dc);
   DrawCells(dc);
+  DrawListColumnSeparators(dc);
   DrawAiMarks(dc);
   DrawInformationIcon(dc);
   DrawVScrollBar(dc);
@@ -464,6 +467,13 @@ bool CandidateWindow::ShowsCloseButton() const {
 CRect CandidateWindow::GetCloseButtonRect() const {
   const CRect row = ToCRect(table_layout_->GetRowRect(0));
   const int size = row.Height();
+  if (table_layout_->number_of_list_columns() > 1) {
+    // Several columns: the top right of the last one.
+    const CRect last = ToCRect(table_layout_->GetRowRect(
+        (table_layout_->number_of_list_columns() - 1) *
+        table_layout_->rows_per_list_column()));
+    return CRect(last.right - size, last.top, last.right, last.top + size);
+  }
   return CRect(row.right - size, row.top, row.right, row.top + size);
 }
 
@@ -573,6 +583,21 @@ void CandidateWindow::UpdateLayout(
       }
       ai_rows_[i] = true;
     }
+    // Kombu: "ひらがな" / "カタカナ" only repeat what the text shows.
+    if (annotation->has_description()) {
+      std::string kept;
+      for (absl::string_view word :
+           absl::StrSplit(annotation->description(), ' ', absl::SkipEmpty())) {
+        if (word == "ひらがな" || word == "カタカナ") continue;
+        if (!kept.empty()) kept.push_back(' ');
+        kept.append(word);
+      }
+      if (kept.empty()) {
+        annotation->clear_description();
+      } else {
+        annotation->set_description(kept);
+      }
+    }
     if (candidate_window_->category() == commands::SUGGESTION && i < 9 &&
         !annotation->has_shortcut()) {
       annotation->set_shortcut(std::to_string(i + 1));
@@ -601,6 +626,10 @@ void CandidateWindow::UpdateLayout(
   table_layout_->Initialize(candidate_window_->candidate_size(),
                             NUMBER_OF_COLUMNS);
   table_layout_->SetWindowBorder(style_.window_border());
+
+  // Kombu: more columns when the list is taller than the room below the
+  // input.
+  table_layout_->SetMaxHeight(max_height_);
 
   // Add a vertical scroll bar if candidate list consists of more than
   // one page.
@@ -847,16 +876,41 @@ void CandidateWindow::DrawVScrollBar(HDC dc) {
   }
 }
 
+void CandidateWindow::DrawListColumnSeparators(HDC dc) {
+  const int columns = table_layout_->number_of_list_columns();
+  if (columns <= 1) {
+    return;
+  }
+  const int rows = table_layout_->rows_per_list_column();
+  const Rect first = table_layout_->GetRowRect(0);
+  const int top = first.Top();
+  const int bottom = first.Top() + first.Height() * rows;
+  wil::unique_select_object prev_pen =
+      wil::SelectObject(dc, static_cast<HPEN>(::GetStockObject(DC_PEN)));
+  ::SetDCPenColor(dc, ToColorRef(style_.border_color()));
+  for (int c = 1; c < columns; ++c) {
+    const int x = table_layout_->GetRowRect(c * rows).Left();
+    ::MoveToEx(dc, x, top, nullptr);
+    ::LineTo(dc, x, bottom);
+  }
+}
+
 void CandidateWindow::DrawShortcutBackground(HDC dc) {
-  if (table_layout_->number_of_columns() > 0) {
-    Rect shortcut_colmun_rect = table_layout_->GetColumnRect(0);
+  if (table_layout_->number_of_columns() <= 0) {
+    return;
+  }
+  for (int list_column = 0;
+       list_column < table_layout_->number_of_list_columns(); ++list_column) {
+    Rect shortcut_colmun_rect =
+        table_layout_->GetColumnRectInListColumn(0, list_column);
     if (!shortcut_colmun_rect.IsRectEmpty()) {
       // Due to the mismatch of the implementation of the TableLayout class
       // and the design requiement, we have to *fix* the width and origin
       // of the rectangle.
       // If you remove this *fix*, an empty region appears between the
       // left window border and the colored region of the shortcut column.
-      const Rect row_rect = table_layout_->GetRowRect(0);
+      const Rect row_rect = table_layout_->GetRowRect(
+          list_column * table_layout_->rows_per_list_column());
       const int width = shortcut_colmun_rect.Right() - row_rect.Left();
       shortcut_colmun_rect.origin.x = row_rect.Left();
       shortcut_colmun_rect.size.width = width;

@@ -120,6 +120,14 @@ class TableLayout {
   void SetWindowBorder(int width_in_pixels);
   void SetRowRectPadding(int width_pixels);
 
+  // Kombu: the list may be at most |max_height| tall (0: no limit); rows
+  // that do not fit continue in another column of the list on the right.
+  void SetMaxHeight(int max_height);
+  int number_of_list_columns() const { return list_columns_; }
+  int rows_per_list_column() const { return rows_per_list_column_; }
+  // Like GetColumnRect, for the |list_column|-th column of the list.
+  Rect GetColumnRectInListColumn(int column, int list_column) const;
+
   // Ensure the cell size is same to or larger than the specified size.
   // - size.width affects cells within the specified column.
   // - size.height affects all cells.
@@ -175,6 +183,10 @@ class TableLayout {
 
  private:
   std::vector<int> column_width_list_;
+  int max_height_ = 0;
+  int rows_per_list_column_ = 1;
+  int list_columns_ = 1;
+  int list_block_width_ = 0;
   Size padding_pixels_;
   Size total_size_;  // this value is valid only when the layout is frozen.
   Size minimum_footer_size_;

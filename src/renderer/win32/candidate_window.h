@@ -109,6 +109,8 @@ class CandidateWindow : public ATL::CWindowImpl<CandidateWindow, ATL::CWindow,
   void UpdateDpi(uint32_t dpi);
 
   void UpdateLayout(const commands::CandidateWindow& candidate_window);
+  // Kombu: the list wraps into more columns above this height (0: no limit).
+  void set_max_height(int height) { max_height_ = height; }
   void SetSendCommandInterface(
       client::SendCommandInterface* send_command_interface);
 
@@ -124,6 +126,7 @@ class CandidateWindow : public ATL::CWindowImpl<CandidateWindow, ATL::CWindow,
   void DrawCells(HDC dc);
   void DrawVScrollBar(HDC dc);
   void DrawShortcutBackground(HDC dc);
+  void DrawListColumnSeparators(HDC dc);
   void DrawFooter(HDC dc);
   void DrawSelectedRect(HDC dc);
   void DrawInformationIcon(HDC dc);
@@ -207,6 +210,7 @@ class CandidateWindow : public ATL::CWindowImpl<CandidateWindow, ATL::CWindow,
   std::unique_ptr<commands::CandidateWindow> candidate_window_;
   // Kombu: rows holding a candidate added by the language model.
   std::vector<bool> ai_rows_;
+  int max_height_ = 0;
   wil::unique_hbitmap footer_logo_;
   Size footer_logo_display_size_;
   client::SendCommandInterface* send_command_interface_;
