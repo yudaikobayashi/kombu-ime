@@ -74,8 +74,12 @@ using ::mozc::engine::EngineConverterInterface;
 const size_t kMultipleUndoMaxSize = 10;
 
 // Set input mode if the current input mode is not the given mode.
-void SwitchInputMode(const transliteration::TransliterationType mode,
+// Kombu: hiragana is the only input mode (besides IME off). Requests for
+// katakana or alphanumeric modes, from keys, menus or apps, give hiragana.
+void SwitchInputMode(const transliteration::TransliterationType /*requested*/,
                      composer::Composer* composer) {
+  constexpr transliteration::TransliterationType mode =
+      transliteration::HIRAGANA;
   if (composer->GetInputMode() != mode) {
     composer->SetInputMode(mode);
   }
@@ -2322,11 +2326,8 @@ bool Session::StopKeyToggling(commands::Command* command) {
 }
 
 bool Session::ToggleAlphanumericMode(commands::Command* command) {
-  command->mutable_output()->set_consumed(true);
-  context_->mutable_composer()->ToggleInputMode();
-
-  OutputFromState(command);
-  return true;
+  // Kombu: the Eisu key turns the IME off (no alphanumeric mode while on).
+  return IMEOff(command);
 }
 
 bool Session::DeleteCandidateFromHistory(commands::Command* command) {
