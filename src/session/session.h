@@ -159,6 +159,9 @@ class Session {
   bool Commit(mozc::commands::Command* command);
   bool CommitNotTriggeringZeroQuerySuggest(commands::Command* command);
   bool CommitFirstSuggestion(mozc::commands::Command* command);
+  // Kombu: Ctrl+1..9 commits the candidate with that number. Returns false if
+  // the key is not one of them.
+  bool MaybeCommitByCtrlNumber(mozc::commands::Command* command);
   // Select a candidate located by input.command.id and commit.
   bool CommitCandidate(mozc::commands::Command* command);
 
