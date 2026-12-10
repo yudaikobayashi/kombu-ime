@@ -54,6 +54,9 @@ class IndicatorWindow {
   void Hide();
   // Kombu: hides the window if it shows a Kombu mode mark.
   void HideKombuMark();
+  // Kombu: the next update shows the mark again (another input method or no
+  // focus in between).
+  void ForgetKombuMode();
 
  private:
   class WindowImpl;
