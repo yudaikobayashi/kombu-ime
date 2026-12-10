@@ -1,4 +1,4 @@
 # Kombu IME version. Change only when making a release:
 # version = major.minor.patch, build = release count (1, 2, 3, ...).
-version=0.4.0
-build=5
+version=0.5.0
+build=6
