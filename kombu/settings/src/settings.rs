@@ -14,7 +14,8 @@ use std::time::Duration;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
-    General,
+    Input,
+    Display,
     Suggestions,
     Ai,
     Dictionary,
@@ -22,13 +23,32 @@ pub enum Page {
     About,
 }
 
-const PAGES: [(Page, &str); 6] = [
-    (Page::General, "General"),
+const PAGES: [(Page, &str); 7] = [
+    (Page::Input, "Input"),
+    (Page::Display, "Display"),
     (Page::Suggestions, "Suggestions"),
     (Page::Ai, "AI"),
     (Page::Dictionary, "Dictionary"),
     (Page::Keys, "Keys"),
     (Page::About, "About"),
+];
+
+// Every setting outside the dictionary, as last saved.
+#[derive(Clone, PartialEq)]
+struct Saved {
+    config: Option<Config>,
+    always_ja: bool,
+    mode: [i32; 5],
+    ai_model: String,
+    ai_cpu: bool,
+}
+
+const MODE_KEYS: [&str; 5] = [
+    "ModeIndicator",
+    "ModeIndicatorTime",
+    "ModeIndicatorOpacity",
+    "ModeIndicatorColor",
+    "ModeIndicatorHidden",
 ];
 
 struct Naming {
@@ -50,6 +70,13 @@ pub struct App {
     title_ja: Option<bool>,
     always_ja: bool,
     mode_indicator: i32,
+    mode_time: i32,
+    mode_opacity: i32,
+    mode_color: i32,
+    mode_hidden: i32,
+    // What was last written, to save only when something changed.
+    saved: Option<Saved>,
+    changed_at: Option<std::time::Instant>,
     show_license_text: bool,
     ai_model: String,
     ai_cpu: bool,
@@ -124,7 +151,7 @@ impl App {
             .as_ref()
             .map(|s| PAGES[s.page.min(PAGES.len() - 1)].0)
             .unwrap_or(page);
-        App {
+        let mut app = App {
             snapshot,
             page,
             config,
@@ -138,9 +165,72 @@ impl App {
             title_ja: None,
             always_ja: reg::always_japanese(),
             mode_indicator: reg::get_dword("ModeIndicator", 0) as i32,
+            mode_time: (reg::get_dword("ModeIndicatorTime", 2000).min(2000) as i32 + 50) / 100 * 100,
+            mode_opacity: reg::get_dword("ModeIndicatorOpacity", 100) as i32,
+            mode_color: reg::get_dword("ModeIndicatorColor", 0) as i32,
+            mode_hidden: reg::get_dword("ModeIndicatorHidden", 0) as i32,
+            saved: None,
+            changed_at: None,
             show_license_text: false,
             ai_model: reg::get_string("AiModel"),
             ai_cpu: reg::get_string("AiDevice") == "cpu",
+        };
+        app.saved = Some(app.current());
+        app
+    }
+
+    fn current(&self) -> Saved {
+        Saved {
+            config: self.config.clone(),
+            always_ja: self.always_ja,
+            mode: self.mode_values(),
+            ai_model: self.ai_model.clone(),
+            ai_cpu: self.ai_cpu,
+        }
+    }
+
+    // Settings take effect as they are chosen. Typing in the dictionary is
+    // saved after a short pause.
+    fn autosave(&mut self, ctx: &egui::Context, now: bool) {
+        let pending = self.dict_dirty || self.saved.as_ref() != Some(&self.current());
+        if !pending {
+            self.changed_at = None;
+            return;
+        }
+        let since = *self.changed_at.get_or_insert_with(std::time::Instant::now);
+        let wait = Duration::from_millis(if self.dict_dirty { 500 } else { 0 });
+        if !now && since.elapsed() < wait {
+            ctx.request_repaint_after(wait - since.elapsed());
+            return;
+        }
+        self.changed_at = None;
+        match self.save() {
+            Ok(()) => {
+                self.saved = Some(self.current());
+                self.error = None;
+            }
+            Err(e) => {
+                self.saved = Some(self.current());
+                self.error = Some(e);
+            }
+        }
+    }
+
+    fn mode_values(&self) -> [i32; 5] {
+        [
+            self.mode_indicator,
+            self.mode_time,
+            self.mode_opacity,
+            self.mode_color,
+            self.mode_hidden,
+        ]
+    }
+
+    // The mark settings take effect as soon as they change.
+    fn write_mode_mark(&self) {
+        let v = self.mode_values();
+        for (name, value) in MODE_KEYS.iter().zip(v) {
+            let _ = reg::set_dword(name, value as u32);
         }
     }
 
@@ -148,7 +238,7 @@ impl App {
         i18n::is_japanese(self.config.as_ref())
     }
 
-    fn general(&mut self, ui: &mut egui::Ui, c: &mut Config) {
+    fn input(&mut self, ui: &mut egui::Ui, c: &mut Config) {
         let ja = i18n::is_japanese(Some(c));
         let t = |s| i18n::t(ja, s);
         style::heading(ui, t("Input"));
@@ -183,7 +273,11 @@ impl App {
             }
         });
         style::opt_bool(ui, &mut c.use_auto_conversion, false, t("Convert at punctuation"));
-        ui.add_space(12.0);
+    }
+
+    fn display(&mut self, ui: &mut egui::Ui, c: &mut Config) {
+        let ja = i18n::is_japanese(Some(c));
+        let t = |s| i18n::t(ja, s);
         style::heading(ui, t("Display"));
         style::row(ui, LABEL_W, t("Language"), |ui| {
             style::opt_enum(
@@ -195,8 +289,54 @@ impl App {
         });
         style::row(ui, LABEL_W, t("Input mode indicator"), |ui| {
             let items = [(0, t("Off")), (1, t("Text")), (2, t("Icon"))];
-            style::choice(ui, "mode_mark", 200.0, &mut self.mode_indicator, &items);
+            if style::choice(ui, "mode_mark", 200.0, &mut self.mode_indicator, &items) {
+                    self.write_mode_mark();
+                }
         });
+        if self.mode_indicator != 0 {
+            style::row(ui, LABEL_W, "", |ui| {
+                ui.vertical(|ui| {
+                    for (bit, label) in [(1, t("Show in Japanese")), (2, t("Show in English"))] {
+                        let mut shown = self.mode_hidden & bit == 0;
+                        if ui.checkbox(&mut shown, label).changed() {
+                            self.mode_hidden ^= bit;
+                            self.write_mode_mark();
+                        }
+                    }
+                });
+            });
+            style::row(ui, LABEL_W, t("Display time"), |ui| {
+                // 100 to 2000 ms in 100 ms steps, then always.
+                let mut labels: Vec<(i32, String)> =
+                    (1..=20).map(|d| (d * 100, format!("{} ms", d * 100))).collect();
+                labels.push((0, t("Always").to_string()));
+                let items: Vec<(i32, &str)> = labels.iter().map(|(v, l)| (*v, l.as_str())).collect();
+                if style::choice(ui, "mode_time", 200.0, &mut self.mode_time, &items) {
+                    self.write_mode_mark();
+                }
+            });
+            style::row(ui, LABEL_W, t("Opacity"), |ui| {
+                let labels: Vec<(i32, String)> =
+                    (1..=10).rev().map(|d| (d * 10, format!("{}%", d * 10))).collect();
+                let items: Vec<(i32, &str)> = labels.iter().map(|(v, l)| (*v, l.as_str())).collect();
+                if style::choice(ui, "mode_opacity", 200.0, &mut self.mode_opacity, &items) {
+                    self.write_mode_mark();
+                }
+            });
+            style::row(ui, LABEL_W, t("Color"), |ui| {
+                let items = [
+                    (0, t("Automatic")),
+                    (1, t("Black")),
+                    (2, t("Gray")),
+                    (3, t("Blue")),
+                    (4, t("Green")),
+                    (5, t("Orange")),
+                ];
+                if style::choice(ui, "mode_color", 200.0, &mut self.mode_color, &items) {
+                    self.write_mode_mark();
+                }
+            });
+        }
     }
 
     fn suggestions(&mut self, ui: &mut egui::Ui, c: &mut Config) {
@@ -289,6 +429,7 @@ impl App {
             self.dict_sel = self.dicts.dictionaries.len().saturating_sub(1);
         }
 
+        style::heading(ui, t("Dictionary"));
         // Toolbar: dictionary, New, More.
         ui.horizontal(|ui| {
             if !self.dicts.dictionaries.is_empty() {
@@ -525,8 +666,9 @@ impl App {
 
     fn save(&mut self) -> Result<(), String> {
         if self.dict_dirty {
-            // Rows left empty are dropped.
-            for d in &mut self.dicts.dictionaries {
+            // Rows left empty are not saved.
+            let mut dicts = self.dicts.clone();
+            for d in &mut dicts.dictionaries {
                 d.entries.retain(|e| !e.key().trim().is_empty() && !e.value().trim().is_empty());
                 for e in &mut d.entries {
                     if e.comment().is_empty() {
@@ -534,11 +676,15 @@ impl App {
                     }
                 }
             }
-            dict::save(&self.dicts)?;
+            dict::save(&dicts)?;
             self.dict_dirty = false;
         }
         reg::set_always_japanese(self.always_ja)?;
         reg::set_dword("ModeIndicator", self.mode_indicator as u32)?;
+        reg::set_dword("ModeIndicatorTime", self.mode_time as u32)?;
+        reg::set_dword("ModeIndicatorOpacity", self.mode_opacity as u32)?;
+        reg::set_dword("ModeIndicatorColor", self.mode_color as u32)?;
+        reg::set_dword("ModeIndicatorHidden", self.mode_hidden as u32)?;
         reg::set_string("AiModel", &self.ai_model)?;
         reg::set_string("AiDevice", if self.ai_cpu { "cpu" } else { "auto" })?;
         if let Some(c) = &self.config {
@@ -560,28 +706,6 @@ impl eframe::App for App {
             self.title_ja = Some(ja);
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(t("Kombu IME Settings").into()));
         }
-
-        egui::Panel::bottom("buttons")
-            .frame(egui::Frame::new().fill(egui::Color32::WHITE).inner_margin(12.0))
-            .show(ui, |ui| {
-                // Right to left: OK, Cancel, Apply as in Windows dialogs.
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if style::secondary(ui, t("Apply")) {
-                        if let Err(e) = self.save() {
-                            self.error = Some(e);
-                        }
-                    }
-                    if style::secondary(ui, t("Cancel")) {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                    if style::primary(ui, t("OK")) {
-                        match self.save() {
-                            Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-                            Err(e) => self.error = Some(e),
-                        }
-                    }
-                });
-            });
 
         egui::Panel::left("nav")
             .resizable(false)
@@ -635,7 +759,8 @@ impl eframe::App for App {
                     return;
                 };
                 match self.page {
-                    Page::General => self.general(ui, &mut c),
+                    Page::Input => self.input(ui, &mut c),
+                    Page::Display => self.display(ui, &mut c),
                     Page::Suggestions => self.suggestions(ui, &mut c),
                     Page::Ai => self.ai(ui, &mut c),
                     Page::Keys => self.keys(ui, &mut c),
@@ -643,6 +768,9 @@ impl eframe::App for App {
                 }
                 self.config = Some(c);
             });
+
+        let closing = ctx.input(|i| i.viewport().close_requested());
+        self.autosave(&ctx, closing);
     }
 }
 

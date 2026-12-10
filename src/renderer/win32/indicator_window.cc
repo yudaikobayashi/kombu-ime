@@ -39,6 +39,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <vector>
 
 #include "absl/log/check.h"
@@ -89,6 +90,35 @@ const UINT_PTR kTimerEventFading = 1;
 constexpr DWORD kStartFadingOutDelay = 2500;  // msec
 constexpr DWORD kFadingOutInterval = 16;      // msec
 constexpr int kFadingOutAlphaDelta = 32;
+
+// Kombu: reads HKCU\Software\Kombu Project\Kombu\<name> (DWORD).
+DWORD GetKombuDword(const wchar_t* name, DWORD default_value) {
+  DWORD value = default_value;
+  DWORD size = sizeof(value);
+  if (::RegGetValueW(HKEY_CURRENT_USER, kMozcRegKey, name, RRF_RT_REG_DWORD,
+                     nullptr, &value, &size) != ERROR_SUCCESS) {
+    return default_value;
+  }
+  return value;
+}
+
+// Kombu: mark colors chosen in the settings window. 0 = automatic.
+bool GetKombuMarkColor(DWORD index, int* r, int* g, int* b) {
+  static constexpr int kColors[][3] = {
+      {20, 20, 20},    // black
+      {128, 128, 128}, // gray
+      {0, 103, 192},   // blue
+      {16, 124, 16},   // green
+      {202, 80, 16},   // orange
+  };
+  if (index < 1 || index > std::size(kColors)) {
+    return false;
+  }
+  *r = kColors[index - 1][0];
+  *g = kColors[index - 1][1];
+  *b = kColors[index - 1][2];
+  return true;
+}
 
 double GetDPIScaling() {
   wil::unique_hdc desktop_dc(::GetDC(nullptr));
@@ -142,8 +172,53 @@ class IndicatorWindow::WindowImpl
     const int kombu_style =
         command.application_info().indicator_info().kombu_style();
     if (kombu_style == 1 || kombu_style == 2) {
-      // Kombu: a small mark at the lower right of the cursor. No fading.
+      // Kombu: a small mark beside the cursor, shown for a moment when the
+      // mode changes or another window gets the focus. Hidden while typing.
       const bool on = status.has_activated() && status.activated();
+      const uint64_t key =
+          (static_cast<uint64_t>(command.application_info()
+                                     .target_window_handle())
+           << 8) |
+          (static_cast<uint64_t>(status.mode() & 0x7f) << 1) | (on ? 1 : 0);
+      const bool composing = command.has_output() &&
+                             command.output().has_preedit();
+      const DWORD now = ::GetTickCount();
+      if (composing) {
+        HideIndicator();
+        show_until_ = now;  // Typing ends the moment.
+        last_key_ = key;
+        return;
+      }
+      // 0 = always.
+      const DWORD show_time = GetKombuDword(L"ModeIndicatorTime", 2000);
+      const DWORD opacity =
+          std::clamp<DWORD>(GetKombuDword(L"ModeIndicatorOpacity", 100), 10,
+                            100);
+      const DWORD color = GetKombuDword(L"ModeIndicatorColor", 0);
+      if (color != mark_color_) {
+        mark_color_ = color;
+        for (auto& mark : marks_) {
+          mark.reset();
+        }
+      }
+      if (!has_last_key_ || key != last_key_) {
+        has_last_key_ = true;
+        last_key_ = key;
+        show_until_ = now + show_time;
+      }
+      const LONG remaining =
+          show_time == 0 ? 1 : static_cast<LONG>(show_until_ - now);
+      const bool japanese =
+          on && (status.mode() == commands::HIRAGANA ||
+                 status.mode() == commands::FULL_KATAKANA ||
+                 status.mode() == commands::HALF_KATAKANA);
+      // Bits: 1 = not in Japanese, 2 = not in English.
+      const DWORD hidden = GetKombuDword(L"ModeIndicatorHidden", 0);
+      if (remaining <= 0 || (japanese && (hidden & 1)) ||
+          (!japanese && (hidden & 2))) {
+        HideIndicator();
+        return;
+      }
       const int index = (kombu_style == 2 ? 2 : 0) + (on ? 1 : 0);
       if (!marks_[index]) {
         marks_[index].reset(kombu_style == 2 ? CreateIconMark(on)
@@ -154,7 +229,8 @@ class IndicatorWindow::WindowImpl
         HideIndicator();
         return;
       }
-      alpha_ = 255;
+      base_alpha_ = static_cast<BYTE>(opacity * 255 / 100);
+      alpha_ = base_alpha_;
       showing_kombu_mark_ = true;
       // Right beside the cursor, centered on the line.
       BITMAP bm = {};
@@ -164,10 +240,14 @@ class IndicatorWindow::WindowImpl
       top_left_ = CPoint(caret.right + gap,
                          caret.top + (caret.Height() - bm.bmHeight) / 2);
       UpdateWindow();
+      if (show_time != 0) {
+        SetTimer(kTimerEventFadeStart, static_cast<UINT>(remaining));
+      }
       return;
     }
 
     alpha_ = 255;
+    base_alpha_ = 255;
     showing_kombu_mark_ = false;
     current_image_ = sprites_[commands::DIRECT].bitmap.get();
     CPoint offset = sprites_[commands::DIRECT].offset;
@@ -207,8 +287,10 @@ class IndicatorWindow::WindowImpl
     info.label = on ? "あ" : "A";
     info.label_size = 9;
     info.label_color = RGBColor(255, 255, 255);
-    info.frame_color = RGBColor(60, 60, 60);
-    info.inside_color = RGBColor(60, 60, 60);
+    int r = 60, g = 60, b = 60;
+    GetKombuMarkColor(mark_color_, &r, &g, &b);
+    info.frame_color = RGBColor(r, g, b);
+    info.inside_color = RGBColor(r, g, b);
     info.blur_color = RGBColor(0, 0, 0);
     info.blur_alpha = 0.0;
     info.blur_sigma = 0.0;
@@ -310,6 +392,12 @@ class IndicatorWindow::WindowImpl
         frame_color = 0xff000000u | (light(sr / n) << 16) |
                       (light(sg / n) << 8) | light(sb / n);
       }
+      int r = 0, g = 0, b = 0;
+      if (GetKombuMarkColor(mark_color_, &r, &g, &b)) {
+        frame_color = 0xff000000u | (static_cast<uint32_t>(r) << 16) |
+                      (static_cast<uint32_t>(g) << 8) |
+                      static_cast<uint32_t>(b);
+      }
     }
     const int box = std::max(w, h) + 2 * (pad + frame);
     const int ow = box;
@@ -372,6 +460,8 @@ class IndicatorWindow::WindowImpl
     showing_kombu_mark_ = false;
   }
 
+  void ForgetKombuMode() { has_last_key_ = false; }
+
   void HideKombuMark() {
     if (showing_kombu_mark_) {
       HideIndicator();
@@ -388,7 +478,7 @@ class IndicatorWindow::WindowImpl
 
     // Fading out animation.
     CPoint top_left = top_left_;
-    top_left.y += (255 - alpha_) / 32;
+    top_left.y += (base_alpha_ - alpha_) / 32;
 
     CPoint src_left_top(0, 0);
     BLENDFUNCTION func = {AC_SRC_OVER, 0, alpha_, AC_SRC_ALPHA};
@@ -527,6 +617,11 @@ class IndicatorWindow::WindowImpl
   // Kombu marks: [text off, text on, icon off, icon on].
   wil::unique_hbitmap marks_[4];
   bool showing_kombu_mark_ = false;
+  bool has_last_key_ = false;
+  uint64_t last_key_ = 0;
+  DWORD show_until_ = 0;
+  DWORD mark_color_ = 0;
+  BYTE base_alpha_ = 255;
   HBITMAP current_image_;
   CPoint top_left_;
   BYTE alpha_;
@@ -553,6 +648,8 @@ void IndicatorWindow::OnUpdate(const commands::RendererCommand& command,
 void IndicatorWindow::Hide() { impl_->HideIndicator(); }
 
 void IndicatorWindow::HideKombuMark() { impl_->HideKombuMark(); }
+
+void IndicatorWindow::ForgetKombuMode() { impl_->ForgetKombuMode(); }
 
 }  // namespace win32
 }  // namespace renderer

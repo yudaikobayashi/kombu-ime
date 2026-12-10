@@ -80,7 +80,7 @@ fn main() -> eframe::Result {
     }
     let mode = arg_value("mode").unwrap_or_else(|| "config_dialog".into());
     match mode.as_str() {
-        "config_dialog" => settings::run(settings::Page::General),
+        "config_dialog" => settings::run(settings::Page::Input),
         "dictionary_tool" => settings::run(settings::Page::Dictionary),
         "about_dialog" => settings::run(settings::Page::About),
         "word_register_dialog" => word::run(),

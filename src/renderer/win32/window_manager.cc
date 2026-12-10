@@ -117,6 +117,7 @@ void WindowManager::HideAllWindows() {
   main_window_->ShowWindow(SW_HIDE);
   cascading_window_->ShowWindow(SW_HIDE);
   indicator_window_->Hide();
+  indicator_window_->ForgetKombuMode();
   infolist_window_->DelayHide(0);
 }
 
