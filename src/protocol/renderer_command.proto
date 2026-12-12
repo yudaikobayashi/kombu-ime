@@ -157,6 +157,9 @@ message RendererCommand {
 
     // used in Windows:
     optional IndicatorInfo indicator_info = 14;
+    // Kombu: the last character of the composition, in the same coordinates
+    // as composition_target. Used to draw the inline prediction after it.
+    optional Rectangle kombu_composition_end = 20;
   }
 
   optional ApplicationInfo application_info = 5;

@@ -182,6 +182,14 @@ class EngineConverterInterface {
                                        const commands::Context& context,
                                        size_t* committed_key_size) = 0;
 
+  // Kombu: commits the focused prediction when it covers only the head of
+  // the composition (partial suggestion). False if it is not partial.
+  virtual bool CommitFocusedPartialPrediction(
+      const composer::Composer& composer, const commands::Context& context,
+      size_t* committed_key_size) {
+    return false;
+  }
+
   // Select a candidate and commit the selected candidate.  True is
   // returned if the selected candidate is successfully committed.
   virtual bool CommitSuggestionById(int id, const composer::Composer& composer,

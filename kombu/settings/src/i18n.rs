@@ -53,6 +53,7 @@ pub fn t(ja: bool, en: &'static str) -> &'static str {
         "Text" => "文字",
         "Icon" => "アイコン",
         "Display time" => "表示時間",
+        "Preview the top suggestion" => "1番の候補を薄く表示",
         "Show in Japanese" => "日本語のときに表示",
         "Show in English" => "英数のときに表示",
         "Always" => "常に表示",

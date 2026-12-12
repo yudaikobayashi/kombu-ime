@@ -1796,6 +1796,22 @@ bool Session::CommitInternal(commands::Command* command,
 
   PushUndoContext();
 
+  if (context_->state() == ImeContext::CONVERSION) {
+    // Kombu: a prediction that covers only the head of the reading commits
+    // that part; the rest stays to be typed on.
+    size_t consumed_key_size = 0;
+    if (context_->mutable_converter()->CommitFocusedPartialPrediction(
+            context_->composer(), command->input().context(),
+            &consumed_key_size) &&
+        consumed_key_size < context_->composer().GetLength()) {
+      context_->mutable_composer()->DeleteRange(0, consumed_key_size);
+      SetSessionState(ImeContext::COMPOSITION, context_.get());
+      MoveCursorToEndInternal(command, false);
+      *context_->mutable_output() = command->output();
+      return true;
+    }
+  }
+
   if (context_->state() == ImeContext::COMPOSITION) {
     context_->mutable_converter()->CommitPreedit(context_->composer(),
                                                  command->input().context());
@@ -1904,6 +1920,13 @@ bool Session::MaybeCommitByCtrlNumber(commands::Command* command) {
     return false;
   }
   command->mutable_output()->set_consumed(true);
+  if (committed_key_size < context_->composer().GetLength()) {
+    // Kombu: partial suggestion; the rest of the reading stays.
+    context_->mutable_composer()->DeleteRange(0, committed_key_size);
+    MoveCursorToEndInternal(command, false);
+    *context_->mutable_output() = command->output();
+    return true;
+  }
   SetSessionState(ImeContext::PRECOMPOSITION, context_.get());
   if (context_->GetRequest().zero_query_suggestion()) {
     Suggest(command->input());

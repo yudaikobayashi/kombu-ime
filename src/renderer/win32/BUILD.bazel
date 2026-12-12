@@ -188,6 +188,25 @@ mozc_cc_library(
 )
 
 mozc_cc_library(
+    name = "ghost_window",
+    srcs = ["ghost_window.cc"],
+    hdrs = ["ghost_window.h"],
+    tags = MOZC_TAGS.WIN_ONLY,
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = [
+        ":win32_renderer_util",
+        "//base:const",
+        "//base/win32:wide_char",
+        "//bazel/win32:gdi32",
+        "//bazel/win32:user32",
+        "//protocol:candidate_window_cc_proto",
+        "//protocol:commands_cc_proto",
+        "//protocol:renderer_cc_proto",
+        "@com_microsoft_wil//:wil",
+    ],
+)
+
+mozc_cc_library(
     name = "text_renderer",
     srcs = ["text_renderer.cc"],
     hdrs = ["text_renderer.h"],
@@ -258,6 +277,7 @@ mozc_cc_library(
     target_compatible_with = ["@platforms//os:windows"],
     deps = [
         ":candidate_window",
+        ":ghost_window",
         ":indicator_window",
         ":infolist_window",
         ":text_renderer",

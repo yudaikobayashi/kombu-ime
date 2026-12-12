@@ -65,6 +65,7 @@ WindowManager::WindowManager(TextRenderer* text_renderer)
       main_window_(std::make_unique<CandidateWindow>(text_renderer)),
       cascading_window_(std::make_unique<CandidateWindow>(text_renderer)),
       indicator_window_(std::make_unique<IndicatorWindow>()),
+      ghost_window_(std::make_unique<GhostWindow>()),
       infolist_window_(std::make_unique<InfolistWindow>(text_renderer)),
       layout_manager_(std::make_unique<LayoutManager>()),
       send_command_interface_(nullptr),
@@ -84,6 +85,7 @@ void WindowManager::Initialize() {
   cascading_window_->Create(nullptr);
   cascading_window_->ShowWindow(SW_HIDE);
   indicator_window_->Initialize();
+  ghost_window_->Initialize();
   infolist_window_->Create(nullptr);
   infolist_window_->ShowWindow(SW_HIDE);
 }
@@ -108,6 +110,7 @@ void WindowManager::DestroyAllWindows() {
     cascading_window_->DestroyWindow();
   }
   indicator_window_->Destroy();
+  ghost_window_->Destroy();
   if (infolist_window_->IsWindow()) {
     infolist_window_->DestroyWindow();
   }
@@ -118,6 +121,7 @@ void WindowManager::HideAllWindows() {
   cascading_window_->ShowWindow(SW_HIDE);
   indicator_window_->Hide();
   indicator_window_->ForgetKombuMode();
+  ghost_window_->Hide();
   infolist_window_->DelayHide(0);
 }
 
@@ -132,9 +136,11 @@ void WindowManager::UpdateLayout(const commands::RendererCommand& command) {
     cascading_window_->ShowWindow(SW_HIDE);
     main_window_->ShowWindow(SW_HIDE);
     indicator_window_->Hide();
+    ghost_window_->Hide();
     infolist_window_->DelayHide(0);
     return;
   }
+  ghost_window_->OnUpdate(command, *layout_manager_);
 
   // We assume |output| exists in the renderer command
   // for all |RendererCommand::UPDATE| renderer messages.

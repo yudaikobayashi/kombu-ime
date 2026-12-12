@@ -143,6 +143,8 @@ SessionHandler::SessionHandler(std::unique_ptr<EngineInterface> engine)
     request->set_zero_query_suggestion(true);
     // Smartphone-style prediction (history first, from the first kana).
     request->set_mixed_conversion(true);
+    // Kombu: a prediction may cover only the head of the reading.
+    request->set_auto_partial_suggestion(true);
     request_ = std::move(request);
   }
   config_ = config::ConfigHandler::GetSharedConfig();
@@ -325,6 +327,7 @@ bool SessionHandler::SetRequest(commands::Command* command) {
       std::make_unique<commands::Request>(command->input().request());
   mutable_request->set_zero_query_suggestion(true);
   mutable_request->set_mixed_conversion(true);
+  mutable_request->set_auto_partial_suggestion(true);
   std::unique_ptr<const commands::Request> request = std::move(mutable_request);
   UpdateSessions(std::move(request));
   return true;
