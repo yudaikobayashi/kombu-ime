@@ -26,3 +26,7 @@ This license covers the code written for Kombu IME. Kombu IME is built on
 Mozc, whose code keeps its own BSD-3-Clause license (LICENSE at the top of
 this repository). The other third-party components and their licenses are
 listed in THIRD_PARTY_NOTICES.txt and in the settings window under About.
+
+The web page in kombu/site uses the fonts IBM Plex Sans and IBM Plex Sans JP
+(Copyright IBM Corp., SIL Open Font License 1.1). Their license texts are in
+kombu/site/fonts/.

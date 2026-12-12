@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kombu IME</title>
+    <meta name="description" content="Mozc ベースの日本語入力。AI はすべて手元の PC で動きます。" />
+    <script>
+      try {
+        const m = localStorage.getItem("mode") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        if (m === "dark") document.documentElement.dataset.theme = "dark";
+      } catch {}
+    </script>
+    <link rel="icon" href="favicon.ico" />
+    <link rel="stylesheet" href="plexjp.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar" style="justify-content:flex-end">
+        <div class="mode">
+          <button data-mode="light" title="Light" aria-label="Light">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+          </button>
+          <button data-mode="dark" title="Dark" aria-label="Dark">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <div class="title">
+        <h1><img class="logo" src="icon.png" alt="" />Kombu IME</h1>
+          <a class="download" href="https://github.com/yudaikobayashi/kombu-ime/releases/latest">ダウンロード</a>
+      </div>
+      <p class="pitch" id="pitch">日本語入力 + ローカル AI</p>
+
+      <div class="demo">
+        <div class="shot" role="img" aria-label="Kombu IME で入力している画面">
+          <div class="line"><span class="comp">ぎたーのげんを</span><span class="caret"></span><span class="ghost">ギターの弦を張り替えました</span></div>
+          <div class="cw">
+            <div class="r"><b>1</b>ギターの弦を張り替えました<i class="dot"></i><svg class="x" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="31" fill="#eee"/><path d="M39 39L61 61M39 61L61 39" stroke="#787878" stroke-width="7.2"/></svg></div>
+            <div class="r"><b>2</b>ギターの弦を</div>
+            <div class="r"><b>3</b>ギターの</div>
+            <div class="r"><b>4</b>そのほかの文字種</div>
+            <div class="foot">Tabキーで選択<img src="icon.png" alt="" /></div>
+          </div>
+        </div>
+      </div>
+
+      <section>
+        <h2>動作環境</h2>
+        <ul class="plain">
+          <li>Windows 11</li>
+          <li>GPU を推奨</li>
+        </ul>
+      </section>
+
+      <footer><a href="https://github.com/yudaikobayashi/kombu-ime">GitHub</a></footer>
+    </main>
+    <script>
+      const root = document.documentElement;
+      const buttons = document.querySelectorAll(".mode button");
+      const show = () =>
+        buttons.forEach((b) =>
+          b.classList.toggle("sel", b.dataset.mode === (root.dataset.theme === "dark" ? "dark" : "light")));
+      buttons.forEach((b) =>
+        b.addEventListener("click", () => {
+          if (b.dataset.mode === "dark") root.dataset.theme = "dark";
+          else delete root.dataset.theme;
+          try { localStorage.setItem("mode", b.dataset.mode); } catch {}
+          show();
+        }));
+      show();
+    </script>
+
+  </body>
+</html>
