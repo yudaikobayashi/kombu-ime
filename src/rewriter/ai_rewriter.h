@@ -73,7 +73,8 @@ class AiRewriter : public RewriterInterface {
   bool AddNextPhrases(absl::string_view context, Segment* segment) const;
   // For short readings, moves the suggestions that the language model expects
   // next (given the context) to the top.
-  bool RerankByContext(absl::string_view context, Segment* segment) const;
+  bool RerankByContext(absl::string_view context, absl::string_view reading,
+                       Segment* segment) const;
   // When the reading is not a word but a one-key typing mistake of it is
   // (e.g. "arigatoi" -> "arigatou"), adds the corrected word as the second
   // suggestion.
