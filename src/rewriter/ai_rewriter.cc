@@ -78,6 +78,8 @@ constexpr size_t kMaxTypoRawChars = 24;
 constexpr size_t kMaxLeftoverRawChars = 60;
 constexpr int kRerankTopTokens = 40;
 constexpr int kRerankMaxPromote = 3;
+// Rerank only if a candidate agrees with one of the model's top tokens.
+constexpr int kRerankMaxTokenRank = 5;
 
 void AppendJsonString(absl::string_view s, std::string* out) {
   out->push_back('"');
@@ -663,6 +665,7 @@ bool AiRewriter::AddNextPhrases(absl::string_view context,
 }
 
 bool AiRewriter::RerankByContext(absl::string_view context,
+                                 absl::string_view reading,
                                  Segment* segment) const {
   if (context.empty() || segment->candidates_size() < 2) return false;
   std::string body = "{\"prompt\":";
@@ -687,6 +690,10 @@ bool AiRewriter::RerankByContext(absl::string_view context,
       if (token.empty() || static_cast<unsigned char>(token[0]) < 0x80) {
         continue;
       }
+      // A token that only repeats the head of the reading (e.g. "さ" for
+      // "さいかい") says nothing about which word is meant; matching it
+      // would just promote the kana candidate.
+      if (absl::StartsWith(reading, token)) continue;
       if (absl::StartsWith(value, token) || absl::StartsWith(token, value)) {
         matched.emplace_back(r, i);
         break;
@@ -695,6 +702,8 @@ bool AiRewriter::RerankByContext(absl::string_view context,
   }
   if (matched.empty()) return false;
   std::stable_sort(matched.begin(), matched.end());
+  // Change the order only when the model is fairly sure.
+  if (matched.front().first >= kRerankMaxTokenRank) return false;
   if (matched.size() > kRerankMaxPromote) matched.resize(kRerankMaxPromote);
   // Move them to the top in order. Collect the candidates first, since
   // moving changes the indices.
@@ -1142,7 +1151,7 @@ bool AiRewriter::RewritePrediction(const ConversionRequest& request,
   const size_t reading_chars = Util::CharsLen(reading);
   const bool short_reading = reading_chars <= kRerankMaxReadingChars;
   bool changed = false;
-  if (short_reading) changed |= RerankByContext(context, segment);
+  if (short_reading) changed |= RerankByContext(context, reading, segment);
   const std::optional<std::string> target = Query(request, *segments, reading);
   if (target) {
     if (!short_reading) {

@@ -176,9 +176,7 @@ bool EngineConverter::Convert(const composer::Composer& composer,
   // If TalkBack is enabled, the candidate list should be always visible to
   // propagate the candidate words to TalkBack. Otherwise, the candidate list
   // is not visible on the first conversion.
-  // Kombu: show the candidates right away (the suggestions were on screen
-  // until now; hiding them on Space looks like they vanished).
-  candidate_list_visible_ = true;
+  candidate_list_visible_ = request_->is_a11y_talkback_enabled();
   UpdateCandidateList();
   InitializeSelectedCandidateIndices();
   return true;
@@ -853,6 +851,27 @@ bool EngineConverter::CommitSuggestionByIndex(
   return CommitSuggestionInternal(composer, context, consumed_key_size);
 }
 
+bool EngineConverter::CommitFocusedPartialPrediction(
+    const composer::Composer& composer, const commands::Context& context,
+    size_t* consumed_key_size) {
+  if (!CheckState(PREDICTION) || segments_.conversion_segments_size() != 1) {
+    return false;
+  }
+  const Segment& segment = segments_.conversion_segment(0);
+  const int index = GetCandidateIndexForConverter(0);
+  if (index < 0 || index >= static_cast<int>(segment.candidates_size())) {
+    return false;
+  }
+  if (!(segment.candidate(index).attributes &
+        converter::Attribute::PARTIALLY_KEY_CONSUMED)) {
+    return false;
+  }
+  // Same as choosing it from the suggestions: the rest stays in the
+  // composition.
+  state_ = SUGGESTION;
+  return CommitSuggestionInternal(composer, context, consumed_key_size);
+}
+
 bool EngineConverter::CommitSuggestionById(const int id,
                                            const composer::Composer& composer,
                                            const commands::Context& context,
@@ -1019,7 +1038,7 @@ bool EngineConverter::DeleteCandidateFromHistory(std::optional<int> id) {
 
 void EngineConverter::SegmentFocusInternal(size_t index) {
   DCHECK(CheckState(PREDICTION | CONVERSION));
-  candidate_list_visible_ = true;  // Kombu: keep the list on screen.
+  candidate_list_visible_ = false;
   if (CheckState(PREDICTION)) {
     return;  // Do nothing.
   }
@@ -1075,7 +1094,7 @@ void EngineConverter::SegmentFocusLeftEdge() { SegmentFocusInternal(0); }
 void EngineConverter::ResizeSegmentWidth(const composer::Composer& composer,
                                          int delta) {
   DCHECK(CheckState(PREDICTION | CONVERSION));
-  candidate_list_visible_ = true;  // Kombu: keep the list on screen.
+  candidate_list_visible_ = false;
   if (CheckState(PREDICTION)) {
     return;  // Do nothing.
   }

@@ -74,6 +74,7 @@ pub struct App {
     mode_opacity: i32,
     mode_color: i32,
     mode_hidden: i32,
+    inline_prediction: i32,
     // What was last written, to save only when something changed.
     saved: Option<Saved>,
     changed_at: Option<std::time::Instant>,
@@ -169,6 +170,7 @@ impl App {
             mode_opacity: reg::get_dword("ModeIndicatorOpacity", 100) as i32,
             mode_color: reg::get_dword("ModeIndicatorColor", 0) as i32,
             mode_hidden: reg::get_dword("ModeIndicatorHidden", 0) as i32,
+            inline_prediction: reg::get_dword("InlinePrediction", 1) as i32,
             saved: None,
             changed_at: None,
             show_license_text: false,
@@ -351,6 +353,11 @@ impl App {
                 c.suggestions_size = Some(n as u32);
             }
         });
+        let mut preview = self.inline_prediction != 0;
+        if ui.checkbox(&mut preview, t("Preview the top suggestion")).changed() {
+            self.inline_prediction = preview as i32;
+            let _ = reg::set_dword("InlinePrediction", self.inline_prediction as u32);
+        }
         style::opt_bool(ui, &mut c.kombu_suggest_from_first_char, true, t("Suggest from the first character"));
         style::opt_bool(ui, &mut c.use_history_suggest, true, t("Learn from what I type"));
         style::opt_bool(ui, &mut c.use_dictionary_suggest, true, t("Suggest words from the dictionary"));

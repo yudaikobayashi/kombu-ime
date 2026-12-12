@@ -319,6 +319,27 @@ bool FillCharPosition(TipPrivateContext* private_context, ITfContext* context,
   area->set_right(document_rect.right);
   area->set_bottom(document_rect.bottom);
 
+  // Kombu: the last character of the composition, for the inline prediction.
+  if (has_composition) {
+    wil::com_ptr_nothrow<ITfRange> last;
+    LONG moved = 0;
+    RECT last_rect = {};
+    bool last_clipped = false;
+    if (SUCCEEDED(range->Clone(&last)) && last &&
+        SUCCEEDED(last->Collapse(read_cookie, TF_ANCHOR_END)) &&
+        SUCCEEDED(last->ShiftStart(read_cookie, -1, &moved, nullptr)) &&
+        moved == -1 &&
+        SUCCEEDED(TipRangeUtil::GetTextExt(context_view.get(), read_cookie,
+                                           last.get(), &last_rect,
+                                           &last_clipped))) {
+      RendererCommand::Rectangle* end = app_info->mutable_kombu_composition_end();
+      end->set_left(last_rect.left);
+      end->set_top(last_rect.top);
+      end->set_right(last_rect.right);
+      end->set_bottom(last_rect.bottom);
+    }
+  }
+
   return true;
 }
 

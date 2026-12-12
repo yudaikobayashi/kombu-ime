@@ -37,6 +37,7 @@
 #include "client/client_interface.h"
 #include "protocol/renderer_command.pb.h"
 #include "renderer/win32/candidate_window.h"
+#include "renderer/win32/ghost_window.h"
 #include "renderer/win32/indicator_window.h"
 #include "renderer/win32/infolist_window.h"
 #include "renderer/win32/text_renderer.h"
@@ -70,6 +71,7 @@ class WindowManager {
   std::unique_ptr<CandidateWindow> main_window_;
   std::unique_ptr<CandidateWindow> cascading_window_;
   std::unique_ptr<IndicatorWindow> indicator_window_;
+  std::unique_ptr<GhostWindow> ghost_window_;
   std::unique_ptr<InfolistWindow> infolist_window_;
   std::unique_ptr<LayoutManager> layout_manager_;
   client::SendCommandInterface* send_command_interface_;

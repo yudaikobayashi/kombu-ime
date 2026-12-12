@@ -159,6 +159,10 @@ class EngineConverter : public EngineConverterInterface {
                                const commands::Context& context,
                                size_t* consumed_key_size) override;
 
+  bool CommitFocusedPartialPrediction(const composer::Composer& composer,
+                                      const commands::Context& context,
+                                      size_t* consumed_key_size) override;
+
   // Selects a candidate and commit the selected candidate.  True is
   // returned if the suggestion is successfully committed.
   // c.f. CommitSuggestionInternal
