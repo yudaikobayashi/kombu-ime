@@ -31,7 +31,7 @@
     <main>
       <div class="title">
         <h1><img class="logo" src="icon.png" alt="" />Kombu IME</h1>
-          <a class="download" href="https://github.com/yudaikobayashi/kombu-ime/releases/latest">ダウンロード</a>
+        <a class="download" id="download" href="https://github.com/yudaikobayashi/kombu-ime/releases/latest">ダウンロード</a>
       </div>
       <p class="pitch" id="pitch">日本語入力 + ローカル AI</p>
 
@@ -72,6 +72,18 @@
           show();
         }));
       show();
+
+      // Point the button at the newest .msi (pre-releases included).
+      // If the request fails, the link to the releases page stays.
+      fetch("https://api.github.com/repos/yudaikobayashi/kombu-ime/releases?per_page=10")
+        .then((r) => (r.ok ? r.json() : []))
+        .then((list) => {
+          for (const rel of list) {
+            const msi = rel.assets.find((a) => a.name.endsWith(".msi"));
+            if (msi) { document.getElementById("download").href = msi.browser_download_url; return; }
+          }
+        })
+        .catch(() => {});
     </script>
 
   </body>
