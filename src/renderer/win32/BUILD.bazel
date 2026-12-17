@@ -283,6 +283,7 @@ mozc_cc_library(
         ":text_renderer",
         ":win32_dpi_util",
         ":win32_renderer_util",
+        "//base:const",
         "//base:coordinates",
         "//client:client_interface",
         "//protocol:candidate_window_cc_proto",
