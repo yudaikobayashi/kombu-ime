@@ -36,6 +36,7 @@
 #include <memory>
 
 #include "absl/log/check.h"
+#include "base/const.h"
 #include "base/coordinates.h"
 #include "client/client_interface.h"
 #include "protocol/candidate_window.pb.h"
@@ -271,8 +272,19 @@ void WindowManager::UpdateLayout(const commands::RendererCommand& command) {
   // Kombu: the list goes below the input; when it is too tall for the room
   // there, it continues in more columns (without the footer). Only when not
   // even one row fits, it goes above as before.
+  // HKCU\Software\Kombu Project\Kombu\CandidateColumns: 0 = always one
+  // column (placed as in Mozc), else more columns when needed.
+  DWORD more_columns = 1;
+  {
+    DWORD size = sizeof(more_columns);
+    if (::RegGetValueW(HKEY_CURRENT_USER, kMozcRegKey, L"CandidateColumns",
+                       RRF_RT_REG_DWORD, nullptr, &more_columns,
+                       &size) != ERROR_SUCCESS) {
+      more_columns = 1;
+    }
+  }
   int room_below = 0;
-  if (!vertical_writing && working_area.Height() > 0) {
+  if (more_columns != 0 && !vertical_writing && working_area.Height() > 0) {
     room_below = working_area.Bottom() - input_rect.bottom;
     if (room_below < static_cast<int>(24 * target_dpi / 96)) room_below = 0;
   }

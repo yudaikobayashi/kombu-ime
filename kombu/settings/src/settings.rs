@@ -75,6 +75,7 @@ pub struct App {
     mode_color: i32,
     mode_hidden: i32,
     inline_prediction: i32,
+    candidate_columns: i32,
     // What was last written, to save only when something changed.
     saved: Option<Saved>,
     changed_at: Option<std::time::Instant>,
@@ -171,6 +172,7 @@ impl App {
             mode_color: reg::get_dword("ModeIndicatorColor", 0) as i32,
             mode_hidden: reg::get_dword("ModeIndicatorHidden", 0) as i32,
             inline_prediction: reg::get_dword("InlinePrediction", 1) as i32,
+            candidate_columns: reg::get_dword("CandidateColumns", 1) as i32,
             saved: None,
             changed_at: None,
             show_license_text: false,
@@ -288,6 +290,12 @@ impl App {
                 &mut c.kombu_ui_language,
                 &[(0, t("Follow Windows")), (1, "日本語"), (2, "English")],
             );
+        });
+        style::row(ui, LABEL_W, t("Candidate list"), |ui| {
+            let items = [(1, t("More columns when needed")), (0, t("One column"))];
+            if style::choice(ui, "cand_columns", 200.0, &mut self.candidate_columns, &items) {
+                let _ = reg::set_dword("CandidateColumns", self.candidate_columns as u32);
+            }
         });
         style::row(ui, LABEL_W, t("Input mode indicator"), |ui| {
             let items = [(0, t("Off")), (1, t("Text")), (2, t("Icon"))];
